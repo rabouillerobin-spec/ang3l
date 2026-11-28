@@ -1,0 +1,23 @@
+{
+  "name": "ang3l-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plateforme web et bot Discord Ang3l Manager",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "register": "node src/register-commands.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "discord.js": "^14.25.1",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.1",
+    "express-session": "^1.18.2",
+    "helmet": "^8.1.0",
+    "sqlite3": "^6.0.1"
+  }
+}

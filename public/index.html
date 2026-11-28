@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b14">
+  <title>Ang3l Manager</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">A</span><span>ANG3L <small>MANAGER</small></span></a>
+    <div class="workspace-label">ESPACE SERVEUR</div>
+    <label class="select-label" for="guild-select">Serveur Discord</label>
+    <select id="guild-select"><option value="">Chargement…</option></select>
+    <nav>
+      <div class="nav-group"><small>GÉNÉRAL</small><button class="nav-item active" data-view="overview">◈ <span>Accueil & stats</span></button></div>
+      <div class="nav-group"><small>GESTION SERVEUR</small><button class="nav-item" data-view="settings">⚙ <span>Bienvenue & réglages</span></button>
+      <button class="nav-item" data-view="members">♙ <span>Membres et rôles</span></button>
+      <button class="nav-item" data-view="channels">▤ <span>Salons & logs</span></button></div>
+      <div class="nav-group"><small>TICKETS & MODÉRATION</small><button class="nav-item" data-view="tickets">▣ <span>Panel & transcripts</span></button>
+      <button class="nav-item" data-view="suggestions">✧ <span>Suggestions</span></button>
+      <button class="nav-item" data-view="community">✦ <span>Actions rapides</span></button></div>
+      <div class="nav-group"><small>COMMUNAUTÉ & PARTENARIATS</small><button class="nav-item" data-view="partnerships">⇄ <span>Répertoire & demandes</span><i id="request-count"></i></button></div>
+      <div class="nav-group"><small>FUN & COMMANDES</small><button class="nav-item" data-view="commands">&#8981; <span>Catalogue des commandes</span></button><button class="nav-item" data-view="community">&#9825; <span>Social & perso</span></button></div>
+    </nav>
+    <div class="sidebar-bottom"><span class="online-dot"></span> Bot prêt à gérer<br><small>Statut synchronisé avec Discord</small></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="mobile-brand">ANG3L <b>MANAGER</b></div><div class="breadcrumb">Espace serveur <span>/</span> <b id="crumb">Vue générale</b></div><label class="global-search"><span>⌕</span><input id="global-search" placeholder="Aller à… (Ctrl K)"></label><div class="user-area"><span id="user-name">Invité</span><button id="login" class="button primary">Connexion Discord</button><button id="logout" class="avatar" hidden title="Déconnexion">↗</button></div></header>
+    <section class="content">
+      <div id="notices"></div>
+      <div id="empty-state" class="empty-state"><div class="glow-icon">✦</div><p>Connecte-toi avec Discord pour afficher les serveurs que tu peux gérer.</p><a class="button primary" href="/auth/discord">Continuer avec Discord</a><p class="muted">La connexion demande seulement ton profil et la liste de tes serveurs.</p></div>
+      <div id="need-bot" class="empty-state" hidden><div class="glow-icon">⌁</div><h2>Ajoute le bot à ce serveur</h2><p>Pour lire les salons et afficher les statistiques, Ang3l Manager doit être invité sur le serveur sélectionné.</p><a id="invite-bot" class="button primary" target="_blank" rel="noopener">Inviter le bot</a></div>
+      <div id="workspace" hidden>
+        <section class="view active" id="view-overview">
+          <div class="welcome-row"><div><div class="eyebrow">ANG3L MANAGER</div><h1><span id="server-name">Serveur</span></h1></div><div class="server-pill"><span class="server-icon">A</span><div><small>SESSION</small><strong id="hello-name">Gestionnaire</strong></div></div></div>
+          <div class="stat-grid"><article class="stat-card"><div class="stat-top">Membres <span>♙</span></div><strong id="stat-members">—</strong><small>membres au total</small></article><article class="stat-card"><div class="stat-top">Salons <span>▤</span></div><strong id="stat-channels">—</strong><small>salons accessibles au bot</small></article><article class="stat-card accent"><div class="stat-top">Partenariats actifs <span>⇄</span></div><strong id="stat-partners">—</strong><small>dans le réseau Ang3l</small></article><article class="stat-card"><div class="stat-top">Demandes à traiter <span>◷</span></div><strong id="stat-pending">—</strong><small>en attente de réponse</small></article></div>
+          <div class="panel-grid"><article class="panel"><div class="panel-heading"><div><div class="eyebrow">BOT · DIAGNOSTIC</div><h2>Santé du bot</h2></div><span class="status-tag"><i></i> En ligne</span></div><div class="health-summary"><span>Latence <b id="health-ping">—</b></span><span>Uptime <b id="health-uptime">—</b></span><span>Serveurs <b id="health-guilds">—</b></span><span>Salons suivis <b id="health-channels">—</b></span></div><button id="health-refresh" class="button secondary" type="button">Tester & actualiser</button></article><article class="panel"><div class="eyebrow">PARTENARIATS</div><h2>Demandes et historique</h2><button class="button secondary go-partners">Ouvrir</button></article></div>
+        </section>
+        <section class="view" id="view-settings"><div class="page-heading"><div class="eyebrow">PERSONNALISATION</div><h1>Configuration</h1><p class="muted">Choisis où le bot publie et adapte les fonctions à tes règles.</p></div><form id="settings-form" class="settings-layout"><article class="panel form-panel"><h2>Salons et équipe</h2><p class="muted">Les salons et rôles proposés viennent de Discord.</p><div class="form-grid"><label>Salon de bienvenue<select name="welcomeChannelId" data-channels><option value="">Désactivé</option></select></label><label>Salon des journaux<select name="logChannelId" data-channels><option value="">Désactivé</option></select></label><label>Catégorie des tickets<select name="ticketCategoryId" data-channels><option value="">Désactivé</option></select></label><label>Rôle de l’équipe tickets<select name="ticketStaffRoleId" data-roles><option value="">Aucun</option></select></label><label>Salon des suggestions<select name="suggestionChannelId" data-channels><option value="">Désactivé</option></select></label><label>Salon d’annonces partenaires<select name="partnerChannelId" data-channels><option value="">Désactivé</option></select></label></div><label>Message de bienvenue<textarea name="welcomeMessage" rows="3" maxlength="1000" placeholder="Bienvenue {user} sur {server} !"></textarea><small class="hint">Variables disponibles : {user}, {server}, {memberCount}.</small></label><h2>Modération automatique</h2><label class="switch-row"><span><b>Activer la modération configurable</b><small>Filtre les mots choisis et les envois répétés rapides.</small></span><input type="checkbox" name="moderationEnabled"></label><label class="switch-row"><span><b>Anti-spam</b><small>Supprime 6 messages en moins de 8 secondes.</small></span><input type="checkbox" name="antiSpamEnabled"></label><label>Mots filtrés (séparés par une virgule)<input name="blockedWordsText" maxlength="4000" placeholder="mot1, mot2"></label><button class="button primary" type="submit">Enregistrer les réglages</button></article><article class="panel form-panel"><h2>Règles de partenariat</h2><label class="switch-row"><span><b>Répertoire public volontaire</b><small>Les autres serveurs inscrits pourront découvrir le tien.</small></span><input type="checkbox" name="partnershipDirectory"></label><label>Invitation Discord du serveur<input name="partnerInvite" maxlength="150" placeholder="https://discord.gg/abc123"></label><label>Nombre minimum de membres requis<input name="minimumMembers" type="number" min="0" step="1" value="0"></label><label>Délai avant la publication suivante (heures)<input name="partnerDelayHours" type="number" min="0" max="168" step="1" value="24"></label><label>Conditions proposées<textarea name="partnerConditions" rows="5" maxlength="2000" placeholder="Décris ici les conditions de ton serveur…"></textarea></label></article></form><article class="panel form-panel schedule-panel"><div><div class="eyebrow">PUBLICATION</div><h2>Programmer une annonce</h2></div><form id="announcement-form" class="form-grid"><label>Salon<select name="channelId" data-announcement-channels required><option value="">Choisir…</option></select></label><label>Date et heure<input name="publishAt" type="datetime-local" required></label><label>Frequence<select name="repeatHours"><option value="0">Une seule fois</option><option value="24">Chaque jour</option><option value="168">Chaque semaine</option><option value="720">Tous les 30 jours</option></select></label><label>Titre embed (optionnel)<input name="title" maxlength="256" placeholder="Annonce"></label><label class="full-width">Message ou description<textarea name="message" maxlength="2000" rows="3"></textarea></label><button class="button primary" type="submit">Programmer</button></form><div id="announcement-list"></div></article></section>
+        <section class="view" id="view-members"><div class="page-heading"><div class="eyebrow">COMMUNAUTÉ</div><h1>Membres et rôles</h1><p class="muted">Recherche les membres, ajuste leurs rôles ou applique une action de modération.</p></div><form id="member-search" class="member-search"><input name="q" placeholder="Rechercher un pseudo (vide = 100 premiers membres)"><button class="button secondary">Rechercher</button></form><div id="members-list" class="member-list"></div></section>
+        <section class="view" id="view-channels"><div class="page-heading"><div class="eyebrow">ORGANISATION</div><h1>Salons</h1><p class="muted">Crée, renomme ou supprime les salons du serveur.</p></div><form id="channel-create" class="member-search"><input name="name" maxlength="90" required placeholder="nom-du-salon"><button class="button primary">Créer un salon texte</button></form><div id="channel-list" class="channel-list"></div></section>
+        <section class="view" id="view-tickets">
+          <div class="page-heading"><div class="eyebrow">ASSISTANCE COMMUNAUTAIRE</div><h1>Tickets</h1><p class="muted">Configure le support, publie son panneau et gère les demandes reçues.</p></div>
+          <article class="panel form-panel ticket-config-panel"><h2>Configuration du support</h2><form id="ticket-config-form" class="form-grid">
+            <label>Salon du panneau<select name="ticketPanelChannelId" required></select></label><label>Catégorie des tickets<select name="ticketCategoryId"></select></label>
+            <label class="full-width">Rôles autorisés (support, modération, partenariats)<select name="ticketStaffRoleIds" multiple size="5"></select></label>
+            <label class="full-width">Motifs, un par ligne (1 à 10)<textarea name="ticketTypesText" rows="4" maxlength="500" placeholder="Support&#10;Partenariat&#10;Signalement&#10;Bug"></textarea></label>
+            <label>Couleur de l’embed<input name="ticketPanelColor" type="color" value="#6C5CE7"></label>
+            <label>Titre du panneau<input name="ticketPanelTitle" maxlength="256" value="Ouvre un ticket"></label>
+            <label class="full-width">Description du panneau<textarea name="ticketPanelDescription" rows="3" maxlength="4000" placeholder="Choisis un motif dans le menu pour ouvrir une demande privée."></textarea></label>
+            <label>Texte du footer<input name="ticketPanelFooter" maxlength="2048" value="Ang3l Manager • Support"></label>
+            <label>URL du thumbnail<input name="ticketPanelThumbnailUrl" type="url" maxlength="500" placeholder="https://…"><small class="hint">Optionnel : affiché uniquement si renseigné.</small></label>
+            <label class="full-width">URL de la bannière (optionnelle)<input name="ticketPanelBannerUrl" type="url" maxlength="500" placeholder="https://…"></label>
+            <label class="switch-row full-width"><span><b>Afficher les champs d’information</b><small>Ajoute les informations de choix, disponibilité et règles.</small></span><input type="checkbox" name="ticketPanelInfoFieldsEnabled"></label>
+            <label>Tickets ouverts maximum par membre<input name="ticketMaxOpenPerMember" type="number" min="1" max="10" value="1"></label>
+            <label class="switch-row"><span><b>Conserver les salons fermés</b><small>Désactivé : suppression différée après fermeture.</small></span><input type="checkbox" name="ticketArchiveEnabled"></label>
+            <label class="switch-row"><span><b>Créer un transcript à la fermeture</b><small>Jusqu’aux 100 derniers messages, consultables ici.</small></span><input type="checkbox" name="ticketTranscriptEnabled"></label>
+            <button class="button primary">Enregistrer la configuration</button><button id="preview-ticket-panel" class="button secondary" type="button">Prévisualiser</button><button id="publish-ticket-panel" class="button secondary" type="button">Publier le panneau sur Discord</button>
+          </form></article>
+          <article class="panel ticket-live-preview-panel"><div class="panel-heading"><div><div class="eyebrow">APERÇU EN DIRECT</div><h2>Rendu du panneau Discord</h2></div><span class="preview-live-tag"><i></i> Synchronisé</span></div><div id="ticket-live-preview" class="ticket-live-preview"></div></article>
+          <div class="ticket-toolbar"><select id="ticket-status-filter"><option value="all">Tous les tickets</option><option value="open">Ouverts</option><option value="claimed">Pris en charge</option><option value="closed">Fermés</option><option value="archived">Archivés</option><option value="deleted">Supprimés</option></select><input id="ticket-search" placeholder="Rechercher membre, motif ou salon"><button id="ticket-refresh" class="button secondary" type="button">Actualiser</button></div>
+          <div id="ticket-list" class="member-list"></div><article id="ticket-transcript-panel" class="panel transcript-panel" hidden><h2>Transcript <button id="close-ticket-transcript" class="button small secondary" type="button">Fermer</button></h2><div id="ticket-transcript-content"></div></article>
+        </section>
+        <section class="view" id="view-community">
+          <div class="page-heading"><div class="eyebrow">OUTILS ANG3L</div><h1>Communaut&eacute; & outils</h1></div>
+          <div id="community-form" class="community-grid">
+            <article class="panel form-panel community-card">
+              <div class="community-card-heading"><span class="community-icon">&#10024;</span><div><div class="eyebrow">ARRIV&Eacute;ES & D&Eacute;PARTS</div><h2>Accueil & d&eacute;parts</h2></div></div>
+              <label>Salon d'accueil<select name="welcomeChannelId"></select></label>
+              <label>Salon des d&eacute;parts<select name="leaveChannelId"></select></label>
+              <label class="full-width">Message d'accueil<textarea name="welcomeMessage" rows="3" maxlength="1000" placeholder="Bienvenue {user} sur {server} !"></textarea><small class="hint">Variables : {user}, {server}, {memberCount}.</small></label>
+              <label>Couleur des cartes<input name="welcomeColor" type="color" value="#806bff"></label>
+            </article>
+            <article class="panel form-panel community-card">
+              <div class="community-card-heading"><span class="community-icon">&#9673;</span><div><div class="eyebrow">R&Ocirc;LES & VOCAUX</div><h2>R&ocirc;les & compteurs vocaux</h2></div></div>
+              <label class="role-select-label">R&ocirc;les automatiques &agrave; l'arriv&eacute;e<select name="autoRoleIds" multiple size="5" aria-describedby="auto-role-hint"></select><small id="auto-role-hint" class="hint">S&eacute;lection multiple : Ctrl+clic (Cmd+clic sur Mac).</small></label>
+              <div class="form-grid">
+                <label>Compteur membres<select name="memberCountChannelId"></select></label>
+                <label>Compteur membres en vocal<select name="voiceCountChannelId"></select></label>
+                <label>Vocal &laquo; rejoindre pour cr&eacute;er &raquo;<select name="joinToCreateChannelId"></select></label>
+                <label>Cat&eacute;gorie des vocaux temporaires<select name="tempVoiceCategoryId"></select></label>
+              </div>
+            </article>
+            <article class="panel form-panel community-card">
+              <div class="community-card-heading"><span class="community-icon">&#9733;</span><div><div class="eyebrow">PROGRESSION</div><h2>XP & niveaux</h2></div></div>
+              <label class="switch-row"><span><b>Activer les niveaux XP</b><small>Les membres gagnent de l'XP en discutant, avec d&eacute;lai anti-flood.</small></span><input type="checkbox" name="xpEnabled"></label>
+              <label>R&eacute;compenses XP (une par ligne : niveau|ID r&ocirc;le)<textarea name="xpRewardsText" rows="3" placeholder="5|123456789012345678"></textarea></label>
+              <div class="community-subsection"><h3>Classement XP</h3><div id="community-leaderboard" class="community-ranking"></div></div>
+            </article>
+            <article class="panel form-panel community-card">
+              <div class="community-card-heading"><span class="community-icon">&#9888;</span><div><div class="eyebrow">S&Eacute;CURIT&Eacute;</div><h2>Mod&eacute;ration & avertissements</h2></div></div>
+              <p class="muted compact-copy">Les filtres automatiques se r&egrave;glent dans Configuration. Les avertissements de ce serveur sont g&eacute;r&eacute;s ici.</p>
+              <form id="warning-form" class="form-grid"><label>Membre (ID Discord)<input name="memberId" required></label><label>Nom du membre<input name="memberName"></label><label class="full-width">Motif<input name="reason" maxlength="500" required></label><button class="button secondary">Ajouter un avertissement</button></form>
+              <div id="warning-list" class="moderation-list"></div>
+            </article>
+            <article class="panel form-panel community-card">
+              <div class="community-card-heading"><span class="community-icon">&#9825;</span><div><div class="eyebrow">ANIMATION</div><h2>Social & commandes</h2></div></div>
+              <label class="switch-row"><span><b>Activer les commandes sociales</b><small>R&eacute;actions tendres avec GIFs.</small></span><input type="checkbox" name="socialCommandsEnabled"></label>
+              <label>Salon de r&eacute;ponse<select name="socialChannelId"></select></label>
+              <label>R&ocirc;les autoris&eacute;s (facultatif)<select name="socialRoleIds" multiple size="4"></select></label>
+              <div class="social-command-list"><span>!kiss</span><span>!hug</span><span>!pat</span><span>!slap</span><span>!cuddle</span><span>!poke</span></div>
+              <label>Commandes personnalis&eacute;es (une par ligne : nom|r&eacute;ponse)<textarea name="customCommandsText" rows="3" placeholder="regles|Consulte #reglement"></textarea></label>
+              <label>Activit&eacute; du bot<input name="botStatus" maxlength="128" placeholder="Au service de la communaut&eacute; ANG3L"></label>
+            </article>
+            <article class="panel form-panel community-card">
+              <div class="community-card-heading"><span class="community-icon">&#128172;</span><div><div class="eyebrow">R&Eacute;PONSES RAPIDES</div><h2>Automatisations & snippets</h2></div></div>
+              <label>R&eacute;ponses rapides tickets (raccourci|r&eacute;ponse)<textarea name="ticketSnippetsText" rows="3" placeholder="bonjour|Bonjour, nous regardons ta demande."></textarea></label>
+              <label>R&eacute;ponses par mots-cl&eacute;s (mot-cl&eacute;|r&eacute;ponse)<textarea name="keywordRepliesText" rows="3" placeholder="bonjour|Coucou, bienvenue !"></textarea></label>
+              <label>Salons autoris&eacute;s (vide = tous les salons texte)<select name="keywordChannelIds" multiple size="4"></select></label>
+            </article>
+            <div class="community-savebar"><button id="community-save" class="button primary" type="button">Enregistrer les modifications</button><a id="export-config" class="button secondary" href="#">Exporter la configuration JSON</a></div>
+          </div>
+          <div class="settings-layout community-bottom">
+            <article class="panel form-panel"><h2>Note interne staff</h2><form id="staff-note-form" class="form-grid"><label>ID du membre<input name="memberId" required></label><label class="full-width">Note priv&eacute;e<textarea name="body" rows="3" maxlength="1000" required></textarea></label><button class="button secondary">Enregistrer la note</button></form><div id="staff-note-list"></div></article>
+            <article class="panel form-panel"><h2>Concours & rappels</h2><form id="giveaway-form" class="form-grid"><label>Salon<select name="channelId" data-community-text-channel required></select></label><label>Dur&eacute;e (heures)<input name="hours" type="number" min="1" max="168" value="24"></label><label class="full-width">Prix / titre<input name="title" maxlength="150" required></label><button class="button primary">Lancer un concours</button></form><form id="reminder-form" class="form-grid"><label>Salon<select name="channelId" data-community-text-channel required></select></label><label>Date et heure<input name="publishAt" type="datetime-local" required></label><label class="full-width">Rappel<textarea name="message" rows="2" maxlength="1800" required></textarea></label><button class="button secondary">Programmer le rappel</button></form></article>
+          </div>
+        </section>
+        <section class="view" id="view-commands">
+          <div class="page-heading"><div class="eyebrow">ANG3L MANAGER</div><h1>Commandes & modules</h1><p class="muted">Parcours les commandes, leurs exemples et les pr&eacute;requis serveur.</p></div>
+          <div class="command-toolbar"><label class="command-search">Recherche<input id="command-search" type="search" placeholder="Nom, syntaxe ou description..."></label><label>Cat&eacute;gorie<select id="command-category"><option value="all">Toutes les cat&eacute;gories</option></select></label><span id="command-count" class="command-count"></span></div>
+          <div id="command-catalog" class="command-catalog" aria-live="polite"></div>
+          <div id="command-empty" class="panel command-empty" hidden><h2>Aucun r&eacute;sultat</h2><p class="muted">Modifie la recherche ou choisis une autre cat&eacute;gorie.</p></div>
+        </section>
+        <section class="view" id="view-suggestions"><div class="page-heading"><div class="eyebrow">IDÉES DE LA COMMUNAUTÉ</div><h1>Suggestions</h1><p class="muted">Consulte les idées reçues et indique celles qui sont retenues.</p></div><div id="suggestion-list" class="member-list"></div></section>
+        <section class="view" id="view-partnerships"><div class="page-heading"><div class="eyebrow">COMMUNAUTÉS</div><h1>Partenariats</h1></div><div class="tabs"><button class="tab active" data-tab="directory">Répertoire</button><button class="tab" data-tab="requests">Demandes <span id="tab-pending">0</span></button><button class="tab" data-tab="history">Historique</button><button class="tab" data-tab="prospecting">Prospection</button></div><div id="partnership-content"></div></section>
+      </div>
+    </section>
+    <footer>ANG3L MANAGER <span>•</span> Gestion claire, communauté sereine</footer>
+  </main>
+  <dialog id="proposal-dialog"><form id="proposal-form" method="dialog"><button class="close" value="cancel">×</button><div class="eyebrow">NOUVELLE PROPOSITION</div><h2>Proposer un partenariat</h2><input type="hidden" name="targetGuildId"><label>Membres de ton serveur (nombre déclaré)<input name="memberCount" type="number" min="0" step="1" required></label><label>Message de présentation<textarea name="proposal" rows="5" minlength="10" maxlength="2000" required placeholder="Présente ton serveur et explique pourquoi un partenariat serait intéressant…"></textarea></label><label>Conditions proposées (facultatif)<textarea name="conditions" rows="3" maxlength="2000" placeholder="Indique les conditions que tu proposes."></textarea></label><button class="button primary" type="submit">Envoyer la proposition</button></form></dialog>
+  <dialog id="conversation-dialog"><form id="conversation-form"><button class="close" type="button" data-close-conversation>×</button><div class="eyebrow">MESSAGERIE PARTENAIRES</div><h2 id="conversation-title">Conversation</h2><div id="conversation-messages" class="conversation-messages"></div><label>Ton message<textarea name="body" rows="3" maxlength="2000" required></textarea></label><button class="button primary" type="submit">Envoyer</button></form></dialog>
+  <dialog id="ticket-panel-preview" class="ticket-preview-dialog"><button id="close-ticket-preview" class="close" type="button">×</button><div class="eyebrow">APERÇU DISCORD</div><div id="ticket-panel-preview-content"></div><button id="confirm-ticket-panel" class="button primary" type="button">Publier ce panneau</button></dialog>
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
