@@ -2,40 +2,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 let me = null, activeGuild = null, currentTab = 'directory', guildCache = [], botClientId = '', activeConversationId = null;
 let communityCache = { ticketSnippets: [] };
-const COMMAND_CATALOG = [
-  {category:'G\u00e9n\u00e9ral / Sant\u00e9',name:'!help',syntax:'!help',description:'Affiche les commandes texte disponibles.',state:'Actif'},
-  {category:'G\u00e9n\u00e9ral / Sant\u00e9',name:'!serverinfo',syntax:'!serverinfo',description:'R\u00e9sume les informations du serveur.',state:'Actif'},
-  {category:'G\u00e9n\u00e9ral / Sant\u00e9',name:'!userinfo',syntax:'!userinfo [@membre]',description:'Affiche les informations d\u2019un membre.',state:'Actif'},
-  {category:'G\u00e9n\u00e9ral / Sant\u00e9',name:'Sant\u00e9 du bot',syntax:'Dashboard > Accueil & stats',description:'Latence, uptime, serveurs et salons suivis.',state:'Actif',module:true,view:'overview'},
-  {category:'Gestion serveur',name:'!clear',syntax:'!clear <1-100>',description:'Supprime jusqu\u2019\u00e0 100 messages r\u00e9cents.',state:'Staff requis'},
-  {category:'Gestion serveur',name:'!say',syntax:'!say <texte>',description:'Publie un message sans mentionner tout le monde.',state:'Staff requis'},
-  {category:'Gestion serveur',name:'/suggest',syntax:'/suggest idee:<texte>',description:'Transmet une id\u00e9e dans le salon des suggestions configur\u00e9.',state:'config-suggest'},
-  {category:'Gestion serveur',name:'/announce',syntax:'/announce salon:<salon> message:<texte>',description:'Publie une annonce imm\u00e9diatement dans un salon.',state:'Administrateur requis'},
-  {category:'Gestion serveur',name:'Accueil & d\u00e9parts',syntax:'Dashboard > Communaut\u00e9 > Accueil & d\u00e9parts',description:'Messages d\u2019arriv\u00e9e et de d\u00e9part personnalisables.',state:'config-welcome',module:true,view:'community'},
-  {category:'Gestion serveur',name:'R\u00f4les automatiques',syntax:'Dashboard > Communaut\u00e9 > R\u00f4les & compteurs vocaux',description:'Attribue les r\u00f4les choisis aux nouveaux membres.',state:'config-autorole',module:true,view:'community'},
-  {category:'Tickets & Mod\u00e9ration',name:'/ticket ouvrir',syntax:'/ticket ouvrir',description:'Ouvre un ticket priv\u00e9 pour demander de l\u2019aide.',state:'config-ticket',module:true,view:'tickets'},
-  {category:'Tickets & Mod\u00e9ration',name:'/ticket fermer',syntax:'/ticket fermer',description:'Ferme le ticket courant si tu en es l\u2019auteur ou fais partie du staff.',state:'Ticket ou staff requis',view:'tickets'},
-  {category:'Tickets & Mod\u00e9ration',name:'!warn',syntax:'!warn @membre <motif>',description:'Enregistre un avertissement pour un membre.',state:'Staff requis'},
-  {category:'Tickets & Mod\u00e9ration',name:'!warns',syntax:'!warns @membre',description:'Consulte les avertissements d\u2019un membre.',state:'Staff requis'},
-  {category:'Tickets & Mod\u00e9ration',name:'!unwarn',syntax:'!unwarn <ID>',description:'Retire un avertissement avec sa r\u00e9f\u00e9rence.',state:'Staff requis'},
-  {category:'Tickets & Mod\u00e9ration',name:'!lock / !unlock',syntax:'!lock  |  !unlock',description:'Verrouille ou rouvre le salon courant.',state:'Staff requis'},
-  {category:'Tickets & Mod\u00e9ration',name:'!slowmode',syntax:'!slowmode <0-21600>',description:'R\u00e8gle le d\u00e9lai entre les messages du salon.',state:'Staff requis'},
-  {category:'Tickets & Mod\u00e9ration',name:'Panel & transcripts',syntax:'Dashboard > Tickets',description:'Configure le panneau, les motifs et les transcripts.',state:'config-ticket',module:true,view:'tickets'},
-  {category:'Partenariats',name:'/partner',syntax:'/partner',description:'Ouvre le r\u00e9pertoire et les demandes de partenariat.',state:'Actif',module:true,view:'partnerships'},
-  {category:'Partenariats',name:'R\u00e9pertoire & demandes',syntax:'Dashboard > Partenariats',description:'G\u00e8re les demandes, le suivi et l\u2019historique.',state:'Actif',module:true,view:'partnerships'},
-  {category:'Social & Fun',name:'!kiss',fixedPrefix:true,syntax:'!kiss [@membre]',description:'Envoie un bisou tout doux, avec une variante sans mention.',state:'config-social'},
-  {category:'Social & Fun',name:'!hug',fixedPrefix:true,syntax:'!hug [@membre]',description:'Offre un c\u00e2lin chaleureux.',state:'config-social'},
-  {category:'Social & Fun',name:'!pat',fixedPrefix:true,syntax:'!pat [@membre]',description:'Une petite attention amicale et tendre.',state:'config-social'},
-  {category:'Social & Fun',name:'!cuddle',fixedPrefix:true,syntax:'!cuddle [@membre]',description:'Partage un moment calme et tout douillet.',state:'config-social'},
-  {category:'Social & Fun',name:'!poke',fixedPrefix:true,syntax:'!poke [@membre]',description:'Un petit coucou du bout du doigt.',state:'config-social'},
-  {category:'Social & Fun',name:'!slap',fixedPrefix:true,syntax:'!slap [@membre]',description:'Un mini tap-tap imaginaire, juste pour rire.',state:'config-social'},
-  {category:'Social & Fun',name:'!poll',syntax:'!poll question | choix 1 | choix 2',description:'Cr\u00e9e un sondage avec 2 \u00e0 6 choix.',state:'Actif'},
-  {category:'Social & Fun',name:'!8ball / !coinflip',syntax:'!8ball  |  !coinflip',description:'Commandes rapides pour s\u2019amuser.',state:'Actif'},
-  {category:'Social & Fun',name:'!avatar / !banner',syntax:'!avatar [@membre]  |  !banner [@membre]',description:'Affiche l\u2019avatar ou la banni\u00e8re d\u2019un membre.',state:'Actif'},
-  {category:'Social & Fun',name:'!rank / !leaderboard',syntax:'!rank  |  !leaderboard',description:'Consulte ton niveau ou le classement XP.',state:'config-xp',module:true,view:'community'},
-  {category:'Social & Fun',name:'Commandes personnalis\u00e9es',syntax:'!<nom configur\u00e9>',description:'R\u00e9ponses personnalis\u00e9es d\u00e9finies par le staff.',state:'custom-commands',module:true,view:'community'},
-];
+let COMMAND_CATALOG = [];
+let COMMAND_CATALOG_META={total:0,executable:0,categories:{}};
 let commandCatalogContext={community:{},tickets:{}};
+let commandCatalogPage=0, commandCatalogCategory='all';
+const COMMAND_CATALOG_PAGE_SIZE=50;
 function commandState(item,cfg,community,tickets){
   if(item.state==='config-welcome')return cfg.welcomeChannelId||cfg.leaveChannelId?'Salons configur\u00e9s':'Salon requis';
   if(item.state==='config-suggest')return cfg.suggestionChannelId?'Salon configur\u00e9':'Salon requis';
@@ -48,24 +19,38 @@ function commandState(item,cfg,community,tickets){
 }
 function renderCommandCatalog(){
   const root=$('#command-catalog');if(!root)return;
-  const query=($('#command-search')?.value||'').trim().toLocaleLowerCase('fr'),category=$('#command-category')?.value||'all';
+  const query=($('#command-search')?.value||'').trim().toLocaleLowerCase('fr');
+  const category=commandCatalogCategory;
   const cfg=activeGuild?.settings||{},community=commandCatalogContext.community||{},tickets=commandCatalogContext.tickets||{},prefix=String(cfg.prefix||'!');
-  const custom=(community.customCommands||[]).map(item=>({category:'Social & Fun',name:prefix+item.trigger,displayName:prefix+item.trigger,syntax:prefix+item.trigger,description:item.response,state:'Actif',custom:true}));
-  const entries=COMMAND_CATALOG.map(item=>Object.assign({},item,{displayName:item.fixedPrefix?item.name:item.name.startsWith('!')?prefix+item.name.slice(1):item.name,displaySyntax:item.fixedPrefix?item.syntax:item.syntax.replaceAll('!',prefix)})).concat(custom);
-  const filtered=entries.filter(item=>(category==='all'||item.category===category)&&(!query||(item.name+' '+item.displayName+' '+item.syntax+' '+item.description+' '+item.category).toLocaleLowerCase('fr').includes(query)));
-  const categories=[...new Set(filtered.map(item=>item.category))];
-  root.innerHTML=categories.map(cat=>'<section class="command-category"><div class="command-category-heading"><h2>'+esc(cat)+'</h2><span>'+filtered.filter(x=>x.category===cat).length+'</span></div><div class="command-grid">'+filtered.filter(item=>item.category===cat).map(item=>{const state=commandState(item,cfg,community,tickets),needs=/requis|d\u00e9sactiv|aucune|configuration/i.test(state);return '<article class="command-card"><div class="command-card-top"><span class="command-kind">'+(item.module?'Module':item.custom?'Perso':'Commande')+'</span><span class="command-state '+(needs?'needs-attention':'ready')+'">'+esc(state)+'</span></div><h3>'+esc(item.displayName||item.name)+'</h3><code class="command-syntax">'+esc(item.displaySyntax||item.syntax)+'</code><p>'+esc(item.description)+'</p>'+(item.view?'<button type="button" class="catalog-open" data-open-view="'+esc(item.view)+'">Ouvrir le module <span aria-hidden="true">&rarr;</span></button>':'')+'</article>';}).join('')+'</div></section>').join('');
-  $('#command-count').textContent=String(filtered.length)+' r\u00e9sultat'+(filtered.length===1?'':'s');$('#command-empty').hidden=filtered.length>0;
-  $$('[data-open-view]',root).forEach(button=>button.addEventListener('click',()=>showView(button.dataset.openView)));
+  const custom=(Array.isArray(community.customCommands)?community.customCommands:[]).filter(item=>item&&item.trigger).map(item=>({category:'Social & Fun',name:prefix+item.trigger,displayName:prefix+item.trigger,syntax:prefix+item.trigger,description:String(item.response||'Commande personnalis\u00e9e'),state:'Actif',custom:true}));
+  const entries=COMMAND_CATALOG.map(item=>({...item,displayName:item.name,displaySyntax:item.syntax}));
+  const allEntries=entries.concat(custom);
+  const categoryCounts=allEntries.reduce((map,item)=>(map[item.category]=(map[item.category]||0)+1,map),{});
+  const filtered=allEntries.filter(item=>(category==='all'||item.category===category)&&(!query||[item.name,item.displayName,item.syntax,item.displaySyntax,item.description,item.category,...(Array.isArray(item.aliases)?item.aliases:[])].join(' ').toLocaleLowerCase('fr').includes(query)));
+  const pages=Math.max(1,Math.ceil(filtered.length/COMMAND_CATALOG_PAGE_SIZE));commandCatalogPage=Math.min(commandCatalogPage,pages-1);
+  const start=commandCatalogPage*COMMAND_CATALOG_PAGE_SIZE,visible=filtered.slice(start,start+COMMAND_CATALOG_PAGE_SIZE);
+  const categories=[...new Set(visible.map(item=>item.category))];
+  const nav=$('#command-category-nav'),moduleCount=$('#command-module-count');
+  if(moduleCount)moduleCount.textContent=String(Object.keys(categoryCounts).length);
+  if(nav){nav.innerHTML='<button type="button" class="command-category-link '+(category==='all'?'active':'')+'" data-command-category="all"><span class="command-category-label"><span class="command-category-dot"></span>Toutes les commandes</span><b>'+allEntries.length+'</b></button>'+Object.entries(categoryCounts).sort((a,b)=>a[0].localeCompare(b[0],'fr')).map(([name,total])=>'<button type="button" class="command-category-link '+(category===name?'active':'')+'" data-command-category="'+esc(name)+'"><span class="command-category-label"><span class="command-category-dot"></span>'+esc(name)+'</span><b>'+total+'</b></button>').join('');$$('[data-command-category]',nav).forEach(button=>button.addEventListener('click',()=>{commandCatalogCategory=button.dataset.commandCategory;commandCatalogPage=0;renderCommandCatalog();}));}
+  const insights=$('#command-insights');if(insights){const executable=COMMAND_CATALOG_META.executable??COMMAND_CATALOG.filter(x=>['prefix','slash','social'].includes(x.type)).length;insights.innerHTML='<div class="command-insight-summary"><div class="command-insight-total"><strong>'+Number(executable).toLocaleString('fr-FR')+'</strong><span>commandes ex\u00e9cutables</span></div><div class="command-insight-total"><strong>'+Number(COMMAND_CATALOG_META.total||COMMAND_CATALOG.length).toLocaleString('fr-FR')+'</strong><span>fiches du catalogue</span></div><div class="command-insight-total"><strong>'+Object.keys(categoryCounts).length+'</strong><span>cat\u00e9gories</span></div></div>';}
+  root.innerHTML=categories.map(cat=>'<section class="command-category"><div class="command-category-heading"><h2>'+esc(cat)+'</h2><span>'+visible.filter(x=>x.category===cat).length+' sur '+filtered.filter(x=>x.category===cat).length+'</span></div><div class="command-grid">'+visible.filter(item=>item.category===cat).map(item=>{const state=commandState(item,cfg,community,tickets),needs=/requis|d?sactiv?|aucune|configuration/i.test(state);return '<article class="command-card"><div class="command-card-top"><span class="command-kind">'+(item.module?'Module':item.custom?'Perso':'Commande')+'</span><span class="command-state '+(needs?'needs-attention':'ready')+'">'+esc(state)+'</span></div><h3>'+esc(item.displayName||item.name)+'</h3><code class="command-syntax">'+esc(item.displaySyntax||item.syntax)+'</code><p>'+esc(item.description)+'</p>'+(!item.module?'<button type="button" class="command-copy" data-copy-command="'+esc(item.displaySyntax||item.syntax)+'">Copier</button>':'')+(item.view?'<button type="button" class="catalog-open" data-open-view="'+esc(item.view)+'">Ouvrir le module <span aria-hidden="true">&rarr;</span></button>':'')+'</article>';}).join('')+'</div></section>').join('')+(filtered.length>COMMAND_CATALOG_PAGE_SIZE?'<nav class="command-pagination" aria-label="Pagination"><button type="button" data-command-page="prev" '+(commandCatalogPage===0?'disabled':'')+'>Pr\u00e9c\u00e9dent</button><span>Page '+(commandCatalogPage+1)+' / '+pages+'</span><button type="button" data-command-page="next" '+(commandCatalogPage===pages-1?'disabled':'')+'>Suivant</button></nav>':'');
+  const count=$('#command-count'),empty=$('#command-empty');if(count)count.textContent=filtered.length?((start+1).toLocaleString('fr-FR')+'-'+Math.min(start+visible.length,filtered.length).toLocaleString('fr-FR')+' sur '+filtered.length.toLocaleString('fr-FR'))+' commandes':'0 commande - '+allEntries.length.toLocaleString('fr-FR')+' au total';if(empty)empty.hidden=filtered.length>0;
+  const reset=$('#command-reset');if(reset)reset.disabled=!query&&category==='all';
+  $$('.catalog-open',root).forEach(button=>button.addEventListener('click',()=>showView(button.dataset.openView)));
+  $$('[data-command-page]',root).forEach(button=>button.addEventListener('click',()=>{commandCatalogPage+=button.dataset.commandPage==='next'?1:-1;renderCommandCatalog();root.scrollIntoView({block:'start',behavior:'smooth'});}));
+  $$('[data-copy-command]',root).forEach(button=>button.addEventListener('click',async()=>{const value=button.dataset.copyCommand;try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const field=document.createElement('textarea');field.value=value;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('Copie indisponible');}notice('Syntaxe copi\u00e9e.');}catch(error){notice(error.message||'Copie impossible.',true);}}));
 }
 async function loadCommandCatalog(){
   if(!activeGuild)return;
-  const [community,tickets]=await Promise.all([api('/api/guild/'+activeGuild.id+'/community').catch(()=>({config:{}})),api('/api/guild/'+activeGuild.id+'/tickets/config').catch(()=>({config:{}}))]);
-  commandCatalogContext={community:community.config||{},tickets:tickets.config||{}};renderCommandCatalog();
+  COMMAND_CATALOG=[];COMMAND_CATALOG_META={total:0,executable:0,categories:{}};commandCatalogPage=0;commandCatalogCategory='all';
+  const catalogRoot=$('#command-catalog');if(catalogRoot)catalogRoot.innerHTML=listSkeleton(4);
+  try{const [catalog,community,tickets]=await Promise.all([api('/api/guild/'+activeGuild.id+'/command-catalog'),api('/api/guild/'+activeGuild.id+'/community').catch(()=>({config:{}})),api('/api/guild/'+activeGuild.id+'/tickets/config').catch(()=>({config:{}}))]);COMMAND_CATALOG=Array.isArray(catalog.commands)?catalog.commands:[];COMMAND_CATALOG_META={total:Number(catalog.total)||COMMAND_CATALOG.length,executable:Number(catalog.executable)||0,categories:catalog.categories||{}};commandCatalogContext={community:community.config||{},tickets:tickets.config||{}};renderCommandCatalog();}
+  catch(error){COMMAND_CATALOG=[];COMMAND_CATALOG_META={total:0,executable:0,categories:{}};renderCommandCatalog();notice('Chargement du catalogue impossible : '+error.message,true);}
 }
 function initializeCommandCatalog(){
-  const select=$('#command-category');if(select&&!select.dataset.ready){for(const category of [...new Set(COMMAND_CATALOG.map(item=>item.category))])select.add(new Option(category,category));select.dataset.ready='true';}
-  $('#command-search')?.addEventListener('input',renderCommandCatalog);$('#command-category')?.addEventListener('change',renderCommandCatalog);
+  $('#command-search')?.addEventListener('input',()=>{commandCatalogPage=0;renderCommandCatalog();});
+  $('#command-reset')?.addEventListener('click',()=>{const search=$('#command-search');if(search)search.value='';commandCatalogCategory='all';commandCatalogPage=0;renderCommandCatalog();search?.focus();});
 }
 
 const api = async (url, options = {}) => {
@@ -75,25 +60,30 @@ const api = async (url, options = {}) => {
   try { data = raw ? JSON.parse(raw) : {}; } catch { /* Une réponse non JSON est décrite plus bas avec son statut HTTP. */ }
   if (!response.ok) {
     const detail = typeof data.error === 'string' ? data.error.trim().slice(0, 180) : '';
-    throw new Error(detail || (response.status >= 500 ? 'Le serveur a rencontré une erreur. Réessaie dans un instant.' : `La demande a échoué (${response.status}).`));
+    const error = new Error(detail || (response.status >= 500 ? 'Le serveur a rencontre une erreur.' : `La demande a echoue (${response.status}).`)); error.status=response.status; throw error;
   }
   return data;
 };
 const esc = (value = '') => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function notice(message, error = false) {
   const root = $('#toasts') || $('#notices');
+  if(!root)return;
   const box = document.createElement('div'); box.className = `notice toast${error ? ' error' : ''}`; box.textContent = message;
   root.append(box); setTimeout(() => box.remove(), 5000);
 }
+function listSkeleton(count=3){return `<div class="skeleton-list" role="status" aria-label="Chargement">${Array.from({length:count},()=>'<div class="skeleton-row"><i></i><span><b></b><small></small></span></div>').join('')}</div>`;}
 function ensureDashboardExtras() {
   const grid = $('.stat-grid');
-  for (const [id, title, sub] of [['stat-online','En ligne','membres connectés'],['stat-roles','Rôles','rôles configurés'],['stat-tickets','Tickets ouverts','salons de support'],['stat-ping','Latence','bot Discord'],['stat-uptime','Uptime','bot Discord'],['stat-closed-tickets','Tickets fermés','historique']]) {
-    if (!document.getElementById(id)) { const card=document.createElement('article'); card.className='stat-card glass-extra'; card.innerHTML=`<div class="stat-top">${title} <span>✦</span></div><strong id="${id}">—</strong><small>${sub}</small>`; grid.append(card); }
+  if (!grid) return;
+  for (const [id, title, sub] of [['stat-commands','Commandes actives','préfixe, social et slash'],['stat-announcements','Annonces à venir','programmées ou récurrentes']]) {
+    if (!document.getElementById(id)) { const card=document.createElement('article'); card.className='stat-card'; card.innerHTML=`<div class="stat-top">${title} <span aria-hidden="true">✦</span></div><strong id="${id}" class="skeleton">—</strong><small>${sub}</small>`; grid.append(card); }
   }
-  if (!$('#activity-panel')) { const section=document.createElement('article'); section.id='activity-panel'; section.className='panel activity-panel'; section.innerHTML='<div class="eyebrow">JOURNAL RÉCENT</div><h2>Dernières actions</h2><div id="activity-list" class="activity-list"><p class="muted">Aucune action récente.</p></div>'; $('#view-overview').append(section); }
+  let lower=$('#overview-lower-grid');if(!lower){lower=document.createElement('div');lower.id='overview-lower-grid';lower.className='overview-lower-grid';$('#view-overview')?.append(lower);}
+  if (!$('#activity-panel')) { const section=document.createElement('article'); section.id='activity-panel'; section.className='panel activity-panel'; section.innerHTML='<div class="eyebrow">JOURNAL RÉCENT</div><h2>Dernières actions</h2><div id="activity-list" class="activity-list"><p class="muted">Aucune action récente.</p></div>'; lower.append(section); }
+  if (!$('#upcoming-panel')) { const section=document.createElement('article'); section.id='upcoming-panel'; section.className='panel upcoming-panel'; section.innerHTML='<div class="eyebrow">PROGRAMMATION</div><h2>Prochaines annonces</h2><div id="upcoming-list" class="upcoming-list"><div class="skeleton-line"></div><div class="skeleton-line"></div></div>'; lower.append(section); }
 }
-function showView(name) {
-  $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+function showView(name,selectedButton=null) {
+  let firstMatch=true;$$('.nav-item').forEach((b)=>{const selected=selectedButton?b===selectedButton:b.dataset.view===name&&firstMatch;if(!selectedButton&&b.dataset.view===name)firstMatch=false;b.classList.toggle('active',selected);b.setAttribute('aria-current',selected?'page':'false');});
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   $('#crumb').textContent = ({ overview: 'Vue generale', settings: 'Configuration', partnerships: 'Partenariats', tickets: 'Tickets', community: 'Outils', commands: 'Commandes & modules' })[name] || name;
   if (name === 'partnerships') loadPartnerships();
@@ -103,6 +93,7 @@ function showView(name) {
   if (name === 'community') loadCommunityWorkspace();
   if (name === 'suggestions') loadSuggestions();
   if (name === 'commands') loadCommandCatalog();
+  if (name === 'overview' && activeGuild?.botPresent) loadStats();
 }
 async function boot() {
   try {
@@ -128,20 +119,23 @@ async function selectGuild(id) {
   await Promise.all([loadStats(), loadSettings()]);
 }
 async function loadStats() {
+  if(!activeGuild?.id)return false;
+  const overview=$('#view-overview');overview?.classList.add('is-loading');$$('.stat-card strong,.health-summary b',overview||document).forEach(item=>item.classList.add('skeleton'));
   try {
     ensureDashboardExtras();
-    const s = await api(`/api/guild/${activeGuild.id}/stats`);
-    $('#stat-members').textContent = s.members.toLocaleString('fr-FR'); $('#stat-channels').textContent = s.channels.toLocaleString('fr-FR');
-    $('#stat-partners').textContent = s.activePartnerships.toLocaleString('fr-FR'); $('#stat-pending').textContent = s.pendingPartnerships.toLocaleString('fr-FR');
-    $('#stat-online').textContent = s.presencesAvailable ? Number(s.onlineMembers || 0).toLocaleString('fr-FR') : '—';
-    $('#stat-online').parentElement.querySelector('small').textContent = s.presencesAvailable ? 'membres connectés' : 'active l’intention Presence dans le portail Discord';
-    $('#stat-roles').textContent = Number(s.roles || 0).toLocaleString('fr-FR'); $('#stat-tickets').textContent = Number(s.openTickets || 0).toLocaleString('fr-FR');
-    $('#stat-ping').textContent = `${Math.max(0, Number(s.botPing || 0))} ms`; $('#stat-closed-tickets').textContent = Number(s.closedTickets || 0).toLocaleString('fr-FR');
-    if ($('#health-ping')) { $('#health-ping').textContent = `${Math.max(0, Number(s.botPing || 0))} ms`; $('#health-uptime').textContent = $('#stat-uptime').textContent; $('#health-guilds').textContent = String(s.botGuilds ?? '—'); $('#health-channels').textContent = String(s.channels ?? '—'); }
-    const uptime=Number(s.uptimeSeconds||0); $('#stat-uptime').textContent=`${Math.floor(uptime/86400)}j ${Math.floor(uptime%86400/3600)}h`;
+    let s,lastError;for(let attempt=0;attempt<3;attempt++){try{s=await api(`/api/guild/${activeGuild.id}/stats`);break;}catch(error){lastError=error;if(![409,502,503].includes(error.status)||attempt===2)throw error;await new Promise(resolve=>setTimeout(resolve,900));}}if(!s)throw lastError||new Error('Diagnostic indisponible.');
+    $('#stat-members').textContent = Number(s.members||0).toLocaleString('fr-FR'); $('#stat-channels').textContent = Number(s.channels||0).toLocaleString('fr-FR');
+    $('#stat-partners').textContent = Number(s.activePartnerships||0).toLocaleString('fr-FR'); $('#stat-pending').textContent = Number(s.pendingPartnerships||0).toLocaleString('fr-FR');
+    $('#stat-commands').textContent=Number(s.activeCommands||0).toLocaleString('fr-FR');$('#stat-announcements').textContent=Number(s.scheduledAnnouncements||0).toLocaleString('fr-FR');
+    if ($('#health-ping')) { const ping = Number(s.botPing); $('#health-ping').textContent = s.botOnline && Number.isFinite(ping) && ping >= 0 ? `${ping} ms` : '—'; $('#health-uptime').textContent = formatUptime(s.uptimeSeconds); $('#health-guilds').textContent = String(s.botGuilds ?? '—'); $('#health-channels').textContent = String(s.channels ?? '—'); }
+    const status=$('#bot-status-label')||$('.status-tag',overview||document);if(status){status.id='bot-status-label';status.classList.toggle('is-offline',!s.botOnline);status.innerHTML=`<i></i> ${s.botOnline?'En ligne':'Indisponible'}`;}
     const actions=s.recentActivity||[]; $('#activity-list').innerHTML=actions.length?actions.slice(0,10).map(a=>`<div class="activity-item"><span class="online-dot"></span><div><b>${esc(a.action||'Action')}</b><small>${esc(a.detail||'')} · ${a.createdAt?new Date(a.createdAt).toLocaleString('fr-FR'):''}</small></div></div>`).join(''):'<p class="muted">Aucune action récente.</p>';
-  } catch (error) { $('#stat-members').textContent = '—'; notice(error.message, true); }
+    const upcoming=Array.isArray(s.nextAnnouncements)?s.nextAnnouncements:[];const upcomingRoot=$('#upcoming-list');if(upcomingRoot)upcomingRoot.innerHTML=upcoming.length?upcoming.map(item=>`<div class="upcoming-item"><span class="online-dot"></span><div><b>${esc(item.title||item.message||'Annonce')}</b><small># ${esc(item.channelId)} · ${new Date(item.publishAt).toLocaleString('fr-FR')}</small></div></div>`).join(''):'<div class="empty-inline"><span>Aucune annonce programmée.</span><button type="button" class="button small secondary go-announcements">Programmer</button></div>';
+    return true;
+  } catch (error) { for(const id of ['stat-members','stat-channels','stat-partners','stat-pending','stat-commands','stat-announcements','health-ping','health-uptime','health-guilds','health-channels']){const field=$('#'+id);if(field)field.textContent='—';}notice(error.message,true);return false; }
+  finally { overview?.classList.remove('is-loading'); $$('.stat-card strong',overview||document).forEach(item=>item.classList.remove('skeleton')); }
 }
+function formatUptime(seconds){const value=Math.max(0,Number(seconds)||0);const days=Math.floor(value/86400),hours=Math.floor(value%86400/3600),minutes=Math.floor(value%3600/60);return days?`${days} j ${hours} h`:`${hours} h ${minutes} min`;}
 async function loadSettings() {
   try {
     const [channelData, roleData] = await Promise.all([api(`/api/guild/${activeGuild.id}/channels`), api(`/api/guild/${activeGuild.id}/roles`)]);
@@ -233,13 +227,18 @@ $('#staff-note-form').elements.memberId.addEventListener('change',loadStaffNotes
 $('#giveaway-form').addEventListener('submit',async e=>{e.preventDefault();try{await api(`/api/guild/${activeGuild.id}/giveaways`,{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)))});e.currentTarget.reset();notice('Concours publié.');}catch(err){notice(err.message,true);}});
 $('#reminder-form').addEventListener('submit',async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(e.currentTarget));p.publishAt=new Date(p.publishAt).toISOString();try{await api(`/api/guild/${activeGuild.id}/reminders`,{method:'POST',body:JSON.stringify(p)});e.currentTarget.reset();notice('Rappel programmé.');}catch(err){notice(err.message,true);}});
 $('#guild-select').addEventListener('change', (e) => selectGuild(e.target.value));
-$$('.nav-item').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
-$('#global-search').addEventListener('keydown',e=>{if(e.key==='Enter'){const q=e.currentTarget.value.toLocaleLowerCase('fr').trim();if(!q)return;const choices=[['tickets','tickets'],['ticket','tickets'],['communauté','community'],['xp','community'],['membres','members'],['rôles','members'],['salons','channels'],['partenariats','partnerships'],['suggestions','suggestions'],['configuration','settings'],['accueil','overview']];const hit=choices.find(([word])=>word.includes(q)||q.includes(word));if(hit){showView(hit[1]);e.currentTarget.value='';}}});document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#global-search').focus();$('#global-search').select();}});
+function closeMobileNav(){document.body.classList.remove('sidebar-open');$('#mobile-nav-toggle')?.setAttribute('aria-expanded','false');}
+$('#mobile-nav-toggle')?.addEventListener('click',()=>{const open=document.body.classList.toggle('sidebar-open');$('#mobile-nav-toggle').setAttribute('aria-expanded',String(open));});
+$('#sidebar-backdrop')?.addEventListener('click',closeMobileNav);
+$$('.nav-item').forEach((b) => b.addEventListener('click', () => {showView(b.dataset.view,b);closeMobileNav();}));
+document.addEventListener('click',event=>{if(event.target.closest('.go-announcements')){showView('settings');closeMobileNav();$('#announcement-form')?.scrollIntoView({behavior:'smooth',block:'center'});}});
+$('#global-search').addEventListener('input',event=>{if($('#view-commands').classList.contains('active')){$('#command-search').value=event.currentTarget.value;renderCommandCatalog();}});
+$('#global-search').addEventListener('keydown',e=>{if(e.key==='Enter'){const q=e.currentTarget.value.toLocaleLowerCase('fr').trim();if(!q)return;const views=[...$$('.nav-item')].filter(item=>item.textContent.toLocaleLowerCase('fr').includes(q));if(views.length===1){showView(views[0].dataset.view);e.currentTarget.value='';return;}const choices=[['ticket','tickets'],['communaut','community'],['xp','community'],['membre','members'],['rôle','members'],['salon','channels'],['partenariat','partnerships'],['suggestion','suggestions'],['configuration','settings'],['annonce','settings'],['commande','commands'],['social','community'],['fun','commands'],['accueil','overview']];const hit=choices.find(([word])=>word.includes(q)||q.includes(word));if(hit){showView(hit[1]);if(hit[1]==='commands'){$('#command-search').value=e.currentTarget.value;renderCommandCatalog();}e.currentTarget.value='';}}});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileNav();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#global-search').focus();$('#global-search').select();}});
 $$('.go-settings').forEach((b) => b.addEventListener('click', () => showView('settings')));
 $$('.go-partners').forEach((b) => b.addEventListener('click', () => showView('partnerships')));
 $('#login').addEventListener('click', () => { location.href = '/auth/discord'; });
 initializeCommandCatalog();
-$('#health-refresh')?.addEventListener('click',async()=>{const b=$('#health-refresh');b.disabled=true;b.textContent='Verification...';try{await loadStats();notice('Diagnostic actualise.');}finally{b.disabled=false;b.textContent='Tester & actualiser';}});
+$('#health-refresh')?.addEventListener('click',async()=>{const b=$('#health-refresh');b.disabled=true;b.textContent='Vérification…';try{if(await loadStats())notice('Diagnostic actualisé.');}finally{b.disabled=false;b.textContent='Tester & actualiser';}});
 $('#logout').addEventListener('click', async () => { await api('/auth/logout', { method: 'POST' }); location.reload(); });
 $('#settings-form').addEventListener('submit', async (e) => {
   e.preventDefault(); const f = e.currentTarget, payload = Object.fromEntries(new FormData(f));
@@ -251,9 +250,17 @@ $('#settings-form').addEventListener('submit', async (e) => {
   catch (error) { notice(error.message, true); }
 });
 $$('.tab').forEach((b) => b.addEventListener('click', () => { currentTab = b.dataset.tab; $$('.tab').forEach((t) => t.classList.toggle('active', t === b)); loadPartnerships(); }));
+function enhancePartnerLeads(root,leads){
+  const cards=[...root.querySelectorAll('[data-prospect]')];
+  const list=root.querySelector('.lead-list');
+  if(list&&leads.length){const search=document.createElement('input');search.type='search';search.className='lead-search';search.placeholder='Filtrer par nom, statut ou note…';search.setAttribute('aria-label','Rechercher un prospect');list.before(search);search.addEventListener('input',()=>{const q=search.value.trim().toLocaleLowerCase('fr');cards.forEach(card=>{card.hidden=!card.dataset.search.includes(q);});});}
+  for(const lead of leads){const card=cards.find(item=>item.dataset.prospect===lead.id);if(!card)continue;card.dataset.search=`${lead.name} ${lead.status} ${lead.notes||''}`.toLocaleLowerCase('fr');const editor=document.createElement('details');editor.className='lead-editor';const statuses=[['contact','À contacter'],['ticket_open','Ticket ouvert'],['pending','En attente'],['rejected','Refusé'],['validated','Validé et publié']];const statusField=statuses.some(([value])=>value===lead.status)?`<label>Statut<select name="status">${statuses.map(([value,label])=>`<option value="${value}" ${lead.status===value?'selected':''}>${label}</option>`).join('')}</select></label>`:'';editor.innerHTML=`<summary>Modifier les détails</summary><form class="form-grid" data-lead-edit="${esc(lead.id)}"><label>Nom du serveur<input name="name" value="${esc(lead.name)}" maxlength="100" required></label><label>Membres estimés<input name="memberCount" type="number" min="0" step="1" value="${Number(lead.memberCount||0)}" required></label>${statusField}<label class="full-width">Notes<textarea name="notes" rows="2" maxlength="2000">${esc(lead.notes||'')}</textarea></label><div class="request-actions full-width"><button class="button small primary">Enregistrer</button><button class="button small danger" type="button" data-delete-lead="${esc(lead.id)}">Supprimer le prospect</button></div></form>`;card.append(editor);}
+  $$('[data-lead-edit]',root).forEach(form=>form.addEventListener('submit',async event=>{event.preventDefault();const button=form.querySelector('button[type="submit"]')||form.querySelector('button:not([type])');button.disabled=true;const payload=Object.fromEntries(new FormData(form));payload.memberCount=Number(payload.memberCount);try{await api(`/api/guild/${activeGuild.id}/partner-leads/${encodeURIComponent(form.dataset.leadEdit)}`,{method:'PATCH',body:JSON.stringify(payload)});notice('Prospect mis à jour.');await loadPartnerships();}catch(error){notice(error.message,true);button.disabled=false;}}));
+  $$('[data-delete-lead]',root).forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Supprimer ce prospect du suivi ?'))return;button.disabled=true;try{await api(`/api/guild/${activeGuild.id}/partner-leads/${encodeURIComponent(button.dataset.deleteLead)}`,{method:'DELETE'});notice('Prospect supprimé.');await loadPartnerships();}catch(error){notice(error.message,true);button.disabled=false;}}));
+}
 async function loadPartnerships() {
   if (!activeGuild) return;
-  const root = $('#partnership-content'); root.innerHTML = '<div class="empty-list muted">Chargement...</div>';
+  const root = $('#partnership-content'); root.innerHTML = listSkeleton(3);
   try {
     if (currentTab === 'prospecting') {
       const { leads } = await api(`/api/guild/${activeGuild.id}/partner-leads`); window.currentPartnerLeads = leads;
@@ -261,6 +268,7 @@ async function loadPartnerships() {
       $('#partner-check-form').addEventListener('submit', async e => { e.preventDefault(); const f=e.currentTarget; const payload=Object.fromEntries(new FormData(f)); payload.minimumMembers=Number(payload.minimumMembers); const button=f.querySelector('button'); button.disabled=true; button.textContent='Vérification…'; try { await api(`/api/guild/${activeGuild.id}/partner-leads/check`,{method:'POST',body:JSON.stringify(payload)}); notice('Invitation vérifiée.'); loadPartnerships(); } catch(err) { notice(err.message,true); button.disabled=false; button.textContent='Vérifier'; } });
       $('#partner-add-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,p=Object.fromEntries(new FormData(f));p.memberCount=Number(p.memberCount);try{await api(`/api/guild/${activeGuild.id}/partner-leads`,{method:'POST',body:JSON.stringify(p)});notice('Prospect ajouté.');loadPartnerships();}catch(err){notice(err.message,true);}});
       $$('[data-lead-status]',root).forEach(b=>b.addEventListener('click',async()=>{try{await api(`/api/guild/${activeGuild.id}/partner-leads/${b.dataset.id}/status`,{method:'POST',body:JSON.stringify({status:b.dataset.leadStatus})});notice(b.dataset.leadStatus==='validated'?'Partenariat publié.':'Demande mise en cours.');loadPartnerships();loadStats();}catch(err){notice(err.message,true);}}));
+      enhancePartnerLeads(root,leads);
       return;
     }
     if (currentTab === 'directory') {
@@ -290,15 +298,26 @@ $('#proposal-form').addEventListener('submit', async (e) => {
   try { await api(`/api/guild/${activeGuild.id}/partner-requests`, { method: 'POST', body: JSON.stringify(payload) }); $('#proposal-dialog').close(); f.reset(); notice('Proposition envoyee.'); currentTab = 'requests'; $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === currentTab)); loadPartnerships(); }
   catch (error) { notice(error.message, true); }
 });
-async function loadAnnouncements() {
-  if (!activeGuild) return;
-  try { const { announcements } = await api(`/api/guild/${activeGuild.id}/announcements`); const rows = announcements.filter((a) => a.status === 'scheduled'); $('#announcement-list').innerHTML = rows.length ? `<div class="eyebrow">ANNONCES PROGRAMMEES</div>${rows.map((a) => `<p class="muted">${new Date(a.publishAt).toLocaleString('fr-FR')} · ${esc(a.title ? `${a.title} - ${a.message}` : a.message).slice(0, 100)}</p>`).join('')}` : '<p class="muted">Aucune annonce programmee.</p>'; } catch (error) { notice(error.message, true); }
-}
+let announcementCache=[];
+const announcementStateLabel={scheduled:'Programme',paused:'En pause',missed:'Echue au demarrage',failed:'Echec',published:'Publiee',cancelled:'Annulee',sending:'Envoi en cours'};
+function localDateTime(value){const date=new Date(value);if(!Number.isFinite(date.getTime()))return '';date.setMinutes(date.getMinutes()-date.getTimezoneOffset());return date.toISOString().slice(0,16);}
+async function loadAnnouncements(){if(!activeGuild)return;try{const result=await api('/api/guild/'+activeGuild.id+'/announcements');announcementCache=Array.isArray(result.announcements)?result.announcements:[];const root=$('#announcement-list');if(!root)return;root.innerHTML=announcementCache.length?announcementCache.map(item=>{const state=announcementStateLabel[item.status]||item.status;const repeat=Number(item.repeatHours)>0?' - intervalle '+(item.repeatHours===24?'24 h':item.repeatHours===168?'semaines':'4 semaines'):'';const actions=['scheduled','paused','missed','failed'].includes(item.status)?'<button type="button" class="button small secondary" data-announcement-edit="'+esc(item.id)+'">Modifier / replanifier</button>':'';const pause=item.status==='scheduled'?'<button type="button" class="button small secondary" data-announcement-pause="'+esc(item.id)+'">Mettre en pause</button>':item.status==='paused'?'<button type="button" class="button small secondary" data-announcement-edit="'+esc(item.id)+'">Reprendre</button>':'';const cancel=['scheduled','paused','missed','failed'].includes(item.status)?'<button type="button" class="button small danger" data-announcement-cancel="'+esc(item.id)+'">Annuler</button>':'';return '<article class="announcement-row"><div class="announcement-row-main"><div class="announcement-row-top"><span class="announcement-status status-'+esc(item.status)+'">'+esc(state)+'</span><time>'+esc(new Date(item.publishAt).toLocaleString('fr-FR'))+esc(repeat)+'</time></div><b>'+esc(item.title||item.message||'Annonce')+'</b><small># '+esc(item.channelName||item.channelId||'Salon')+'</small>'+ (item.error?'<small class="announcement-error">'+esc(item.error)+'</small>':'')+'</div><div class="announcement-actions">'+actions+pause+cancel+'</div></article>';}).join(''):'<p class="muted announcement-empty">Aucune annonce programmee. Les dates echues au redemarrage sont suspendues automatiquement.</p>';
+  $$('[data-announcement-edit]',root).forEach(button=>button.addEventListener('click',()=>openAnnouncementEditor(button.dataset.announcementEdit)));
+  $$('[data-announcement-pause]',root).forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('/api/guild/'+activeGuild.id+'/announcements/'+button.dataset.announcementPause,{method:'PATCH',body:JSON.stringify({status:'paused'})});notice('Annonce mise en pause.');await loadAnnouncements();}catch(error){notice(error.message,true);button.disabled=false;}}));
+  $$('[data-announcement-cancel]',root).forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('/api/guild/'+activeGuild.id+'/announcements/'+button.dataset.announcementCancel,{method:'DELETE'});notice('Annonce annulee.');await loadAnnouncements();}catch(error){notice(error.message,true);button.disabled=false;}}));
+ }catch(error){notice('Chargement des annonces impossible : '+error.message,true);}}
+function openAnnouncementEditor(id){const item=announcementCache.find(row=>row.id===id),dialog=$('#announcement-edit-dialog'),form=$('#announcement-edit-form');if(!item||!dialog||!form)return;form.elements.id.value=item.id;form.elements.channelId.value=item.channelId;form.elements.publishAt.value=localDateTime(item.publishAt);form.elements.repeatHours.value=String(item.repeatHours||0);form.elements.title.value=item.title||'';form.elements.message.value=item.message||'';dialog.showModal();}
+const renderAnnouncementsBase=loadAnnouncements;
+loadAnnouncements=async function(){await renderAnnouncementsBase();const root=$('#announcement-list');if(root){let search=$('#announcement-search');if(!search){search=document.createElement('input');search.id='announcement-search';search.type='search';search.className='announcement-search';search.placeholder='Rechercher une annonce par texte ou salon…';search.setAttribute('aria-label','Rechercher une annonce');root.before(search);search.addEventListener('input',()=>{const q=search.value.trim().toLocaleLowerCase('fr');root.querySelectorAll('.announcement-row').forEach(row=>{row.hidden=!row.textContent.toLocaleLowerCase('fr').includes(q);});const empty=$('#announcement-filter-empty');if(empty)empty.hidden=!!root.querySelector('.announcement-row:not([hidden])');});}search.dispatchEvent(new Event('input'));}if(activeGuild)await loadStats();};
+document.addEventListener('input',event=>{if(event.target.id!=='announcement-search')return;const root=$('#announcement-list');if(!root)return;let empty=$('#announcement-filter-empty');if(!empty){empty=document.createElement('p');empty.id='announcement-filter-empty';empty.className='muted announcement-empty';empty.textContent='Aucune annonce ne correspond à cette recherche.';root.after(empty);}const query=event.target.value.trim();empty.hidden=!query||Boolean(root.querySelector('.announcement-row:not([hidden])'));});
+$$('[data-cancel-announcement-edit]').forEach(button=>button.addEventListener('click',()=>$('#announcement-edit-dialog')?.close()));
+$('#announcement-edit-form')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,payload=Object.fromEntries(new FormData(form));if(!payload.publishAt){notice('Choisis une date de publication.',true);return;}payload.publishAt=new Date(payload.publishAt).toISOString();payload.repeatHours=Number(payload.repeatHours||0);payload.status='scheduled';const button=form.querySelector('button[type="submit"]');button.disabled=true;try{await api('/api/guild/'+activeGuild.id+'/announcements/'+encodeURIComponent(payload.id),{method:'PATCH',body:JSON.stringify(payload)});$('#announcement-edit-dialog').close();notice('Annonce replanifiee.');await loadAnnouncements();}catch(error){notice(error.message,true);}finally{button.disabled=false;}});
+$('#preview-announcement')?.addEventListener('click',()=>{const form=$('#announcement-form'),preview=$('#announcement-preview');if(!form||!preview)return;const title=form.elements.title.value.trim(),message=form.elements.message.value.trim();preview.replaceChildren();if(!title&&!message){preview.hidden=true;notice('Ajoute un titre ou un message pour voir l?apercu.',true);return;}const heading=document.createElement('b'),body=document.createElement('p');heading.textContent=title||'Annonce';body.textContent=message;preview.append(heading);if(message)preview.append(body);preview.hidden=false;});
 $('#announcement-form').addEventListener('submit', async (e) => { e.preventDefault(); const f = e.currentTarget, payload = Object.fromEntries(new FormData(f)); payload.publishAt = new Date(payload.publishAt).toISOString(); payload.repeatHours=Number(payload.repeatHours||0); try { await api(`/api/guild/${activeGuild.id}/announcements`, { method: 'POST', body: JSON.stringify(payload) }); f.reset(); notice('Annonce programmee.'); loadAnnouncements(); } catch (error) { notice(error.message, true); } });
 $('#member-search').addEventListener('submit', async (e) => { e.preventDefault(); loadMembers(e.currentTarget.elements.q.value); });
 async function loadMembers(query = '') {
   if (!activeGuild) return;
-  const root = $('#members-list'); root.innerHTML = '<div class="empty-list muted">Chargement...</div>';
+  const root = $('#members-list'); root.innerHTML = listSkeleton(4);
   try {
     const [{ members }, { roles }] = await Promise.all([api(`/api/guild/${activeGuild.id}/members?q=${encodeURIComponent(query)}`), api(`/api/guild/${activeGuild.id}/roles`)]);
     renderRoleManager(roles);
@@ -334,7 +353,7 @@ async function loadManagedChannels() {
 }
 async function loadSuggestions() {
   if (!activeGuild) return;
-  const root = $('#suggestion-list'); root.innerHTML = '<div class="empty-list muted">Chargement...</div>';
+  const root = $('#suggestion-list'); root.innerHTML = listSkeleton(3);
   try {
     const { suggestions } = await api(`/api/guild/${activeGuild.id}/suggestions`);
     root.innerHTML = suggestions.length ? suggestions.map((s) => `<article class="panel request-card"><div><div class="eyebrow">SUGGESTION ${esc(s.status.toUpperCase())}</div><h2>${esc(s.authorName)}</h2><p>${esc(s.body)}</p><small class="muted">${new Date(s.createdAt).toLocaleString('fr-FR')}</small></div><div class="request-actions"><button class="button small primary" data-suggestion-status="accepted" data-id="${s.id}">Retenir</button><button class="button small danger" data-suggestion-status="rejected" data-id="${s.id}">Refuser</button></div></article>`).join('') : '<div class="empty-list muted">Aucune suggestion reçue. Les membres peuvent utiliser /suggest.</div>';

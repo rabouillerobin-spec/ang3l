@@ -5,8 +5,9 @@ const rateLimit = require('express-rate-limit');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ChannelType, GatewayIntentBits, PermissionFlagsBits, ActivityType } = require('discord.js');
-const SQLiteSessionStore = require('./session-store');
+const FileSessionStore = require('./session-store');
 const store = require('./store');
+const { getCommandCatalog } = require('./command-catalog');
 const { canManageGuild, hasPermission } = require('./permissions');
 
 const app = express();
@@ -21,7 +22,7 @@ app.use(session({
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
-  store: new SQLiteSessionStore(path.join(__dirname, '..', 'data', 'sessions.sqlite')),
+  store: new FileSessionStore(path.join(__dirname, '..', 'data', 'sessions.json')),
   cookie: { httpOnly: true, sameSite: 'lax', secure: isProduction, maxAge: 7 * 24 * 60 * 60 * 1000 },
 }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -159,6 +160,13 @@ app.get('/api/me', (req, res) => res.json({ user: req.session.user || null, guil
 app.get('/api/guilds', requireLogin, (req, res) => {
   const guilds = (req.session.guilds || []).map((guild) => ({ ...guild, botPresent: req.app.locals.discord.guilds.cache.has(guild.id), settings: store.getGuild(guild.id) }));
   res.json({ guilds });
+});
+app.get('/api/guild/:guildId/command-catalog', requireLogin, requireGuild, (req, res) => {
+  const settings = store.getGuild(req.params.guildId);
+  const commands = getCommandCatalog(settings.prefix || '!');
+  const executable = commands.filter(item => ['prefix','slash','social'].includes(item.type));
+  const categories = Object.fromEntries([...new Set(commands.map(item => item.category))].map(category => [category, commands.filter(item => item.category === category).length]));
+  res.json({ commands, total: commands.length, executable: executable.length, categories });
 });
 
 app.get('/api/guild/:guildId/channels', requireLogin, requireGuild, async (req, res) => {
@@ -451,7 +459,7 @@ app.post('/api/guild/:guildId/tickets/panel', requireLogin, requireGuild, async 
     const guild=await req.app.locals.discord.guilds.fetch(req.params.guildId);
     const channel=await guild.channels.fetch(settings.ticketPanelChannelId);
     if(!channel?.isTextBased())return res.status(400).json({error:'Salon de panneau inaccessible.'});
-    const imageUrl=value=>{try{const url=new URL(String(value||''));return url.protocol==='https:'?url.toString():null;}catch{return null;}};
+    const imageUrl=value=>{try{const raw=String(value||'').trim();if(!raw||raw.length>500)return null;const url=new URL(raw);if(url.protocol!=='https:'||!url.hostname||url.username||url.password)return null;url.hash='';return url.toString();}catch{return null;}};
     const thumbnail=imageUrl(settings.ticketPanelThumbnailUrl),banner=imageUrl(settings.ticketPanelBannerUrl);
     const panelColor=/^#[0-9a-fA-F]{6}$/.test(settings.ticketPanelColor||'')?settings.ticketPanelColor:'#6C5CE7';
     const embed=new EmbedBuilder().setColor(panelColor)
@@ -509,7 +517,7 @@ app.post('/api/guild/:guildId/warnings',requireLogin,requireGuild,async(req,res)
 app.delete('/api/guild/:guildId/warnings/:warningId',requireLogin,requireGuild,(req,res)=>{const removed=store.removeWarning(req.params.guildId,req.params.warningId);if(!removed)return res.status(404).json({error:'Avertissement introuvable.'});recordActivity(req,'Avertissement retiré',removed.memberName);res.json({warning:removed});});
 app.get('/api/guild/:guildId/notes',requireLogin,requireGuild,(req,res)=>res.json({notes:store.listNotes(req.params.guildId,req.query.memberId?String(req.query.memberId):undefined)}));
 app.post('/api/guild/:guildId/notes',requireLogin,requireGuild,async(req,res)=>{const memberId=String(req.body?.memberId||''),body=String(req.body?.body||'').trim();if(!isSnowflake(memberId)||!body||body.length>1000)return res.status(400).json({error:'Note invalide : membre et texte (1 000 caractères maximum) requis.'});const guild=await req.app.locals.discord.guilds.fetch(req.params.guildId).catch(()=>null),member=guild&&await guild.members.fetch(memberId).catch(()=>null);if(!member)return res.status(404).json({error:'Ce membre est introuvable dans le serveur actif.'});const note={id:crypto.randomUUID(),guildId:req.params.guildId,memberId,memberName:member.user.tag,authorId:req.session.user.id,authorName:req.session.user.username,body,createdAt:new Date().toISOString()};store.addNote(note);recordActivity(req,'Note staff ajoutée',`Membre ${memberId}`);res.status(201).json({note});});
-app.get('/api/guild/:guildId/export',requireLogin,requireGuild,(req,res)=>{const guildId=req.params.guildId,data=store.getGuild(guildId),all=store.all();const exportData={guildId,exportedAt:new Date().toISOString(),config:data,leaderboard:store.leaderboard(guildId),warnings:store.listWarnings(guildId),notes:store.listNotes(guildId),tickets:store.listTickets(guildId).map(({transcript,...ticket})=>ticket),giveaways:all.giveaways.filter(x=>x.guildId===guildId),polls:all.polls.filter(x=>x.guildId===guildId),reminders:all.reminders.filter(x=>x.guildId===guildId)};recordActivity(req,'Configuration exportée','Export JSON');res.setHeader('Content-Disposition',`attachment; filename="ang3l-${guildId}-config.json"`);res.type('application/json').send(JSON.stringify(exportData,null,2));});
+app.get('/api/guild/:guildId/export',requireLogin,requireGuild,requireGuildPermission(0x20n),(req,res)=>{const guildId=req.params.guildId,data=store.getGuild(guildId),all=store.all();const exportData={guildId,exportedAt:new Date().toISOString(),config:data,leaderboard:store.leaderboard(guildId),warnings:store.listWarnings(guildId),cases:all.cases.filter(x=>x.guildId===guildId),tempBans:all.tempBans.filter(x=>x.guildId===guildId),modNotes:all.modNotes.filter(x=>x.guildId===guildId),notes:store.listNotes(guildId),teamNotes:store.listTeamNotes(guildId).map(({guildId: _guildId,...note})=>note),tasks:store.listTasks(guildId).map(({guildId: _guildId,...task})=>task),tickets:store.listTickets(guildId).map(({transcript,...ticket})=>ticket),giveaways:all.giveaways.filter(x=>x.guildId===guildId),polls:all.polls.filter(x=>x.guildId===guildId),reminders:all.reminders.filter(x=>x.guildId===guildId)};recordActivity(req,'Configuration exportée','Export JSON');res.setHeader('Content-Disposition',`attachment; filename="ang3l-${guildId}-config.json"`);res.type('application/json').send(JSON.stringify(exportData,null,2));});
 app.post('/api/guild/:guildId/giveaways',requireLogin,requireGuild,async(req,res)=>{const title=String(req.body?.title||'').trim(),channelId=String(req.body?.channelId||''),hours=Number(req.body?.hours||24);if(!title||title.length>150||!isSnowflake(channelId)||!Number.isInteger(hours)||hours<1||hours>168)return res.status(400).json({error:'Titre, salon valide et durée de 1 à 168 heures requis.'});try{const guild=await req.app.locals.discord.guilds.fetch(req.params.guildId),channel=await guild.channels.fetch(channelId);if(!channel?.isTextBased()||channel.guildId!==guild.id)return res.status(400).json({error:'Salon de concours introuvable.'});const item={id:crypto.randomUUID(),guildId:guild.id,title,channelId,status:'open',entrants:[],endsAt:new Date(Date.now()+hours*3600000).toISOString(),createdAt:new Date().toISOString()};store.addGiveaway(item);const embed=new EmbedBuilder().setColor(0x25c5d9).setTitle(`🎁 ${title}`).setDescription(`Clique ci-dessous pour participer.\nFin : <t:${Math.floor(Date.parse(item.endsAt)/1000)}:R>\nParticipants : **0**`).setFooter({text:'ANG3L · Concours communautaire'}).setTimestamp();const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`giveaway:enter:${item.id}`).setLabel('Participer').setStyle(ButtonStyle.Success));const message=await channel.send({embeds:[embed],components:[row]});store.updateGiveaway(item.id,{messageId:message.id});recordActivity(req,'Concours lancé',title);res.status(201).json({giveaway:item});}catch(error){return res.status(409).json({error:`Impossible de lancer le concours : ${String(error.message||'erreur Discord').slice(0,160)}`});}});
 app.post('/api/guild/:guildId/reminders',requireLogin,requireGuild,async(req,res)=>{const channelId=String(req.body?.channelId||''),message=String(req.body?.message||'').trim(),time=Date.parse(req.body?.publishAt);if(!isSnowflake(channelId)||!message||message.length>1800||!Number.isFinite(time)||time<Date.now()+60_000||time>Date.now()+30*86400_000)return res.status(400).json({error:'Salon, texte et date valide entre 1 minute et 30 jours requis.'});const guild=await req.app.locals.discord.guilds.fetch(req.params.guildId);const channel=await guild.channels.fetch(channelId).catch(()=>null);if(!channel?.isTextBased()||channel.guildId!==guild.id)return res.status(400).json({error:'Salon de rappel introuvable.'});const reminder=store.addReminder({id:crypto.randomUUID(),guildId:guild.id,channelId,message,publishAt:new Date(time).toISOString(),createdBy:req.session.user.id,status:'scheduled'});recordActivity(req,'Rappel programmé',new Date(time).toLocaleString('fr-FR'));res.status(201).json({reminder});});
 
@@ -687,7 +695,11 @@ app.get('/api/guild/:guildId/stats', requireLogin, requireGuild, async (req, res
     const onlineMembers = presencesAvailable ? [...guild.presences.cache.values()].filter((presence) => presence.status !== 'offline').length : null;
     const ticketChannels = [...channels.values()].filter((channel) => channel?.name?.startsWith('ticket-')).length;
     const tickets = store.listTickets(req.params.guildId);
-    res.json({ members: guild.memberCount, onlineMembers, presencesAvailable, botGuilds: req.app.locals.discord.guilds.cache.size, channels: channels.size, roles: Math.max(0, roles.size - 1), openTickets: ticketChannels, closedTickets: tickets.filter(t => ['closed','archived'].includes(t.status)).length, botPing: req.app.locals.discord.ws.ping, uptimeSeconds: Math.floor(process.uptime()), pendingPartnerships: requests.filter((r) => r.targetGuildId === req.params.guildId && r.status === 'pending').length, activePartnerships: partnerships.filter((p) => p.status === 'active').length, recentActivity: store.listActivities(req.params.guildId, 8) });
+    const settings = store.getGuild(req.params.guildId);
+    const catalog = getCommandCatalog(settings.prefix || '!');
+    const activeCommands = catalog.filter((item) => ['prefix', 'slash'].includes(item.type) || (item.type === 'social' && settings.socialCommandsEnabled !== false)).length + (settings.customCommands || []).length;
+    const scheduledAnnouncements = store.listAnnouncements(req.params.guildId).filter((item) => item.status === 'scheduled');
+    res.json({ botOnline: req.app.locals.discord.isReady(), activeCommands, scheduledAnnouncements: scheduledAnnouncements.length, nextAnnouncements: scheduledAnnouncements.slice(0, 3).map(({ id, title, message, channelId, publishAt }) => ({ id, title, message, channelId, publishAt })), members: guild.memberCount, onlineMembers, presencesAvailable, botGuilds: req.app.locals.discord.guilds.cache.size, channels: channels.size, roles: Math.max(0, roles.size - 1), openTickets: ticketChannels, closedTickets: tickets.filter(t => ['closed','archived'].includes(t.status)).length, botPing: req.app.locals.discord.ws.ping, uptimeSeconds: Math.floor(process.uptime()), pendingPartnerships: requests.filter((r) => r.targetGuildId === req.params.guildId && r.status === 'pending').length, activePartnerships: partnerships.filter((p) => p.status === 'active').length, recentActivity: store.listActivities(req.params.guildId, 8) });
   } catch { res.status(409).json({ error: 'Le bot doit être présent et avoir accès aux membres pour afficher les statistiques.' }); }
 });
 
@@ -738,7 +750,7 @@ app.patch('/api/guild/:guildId/announcements/:announcementId', requireLogin, req
 app.delete('/api/guild/:guildId/announcements/:announcementId', requireLogin, requireGuild, (req, res) => {
   const existing = store.listAnnouncements(req.params.guildId).find((item) => item.id === req.params.announcementId);
   if (!existing) return res.status(404).json({ error: 'Annonce introuvable.' });
-  if (['published', 'cancelled'].includes(existing.status)) return res.status(409).json({ error: 'Cette annonce est déjà terminée.' });
+  if (['published', 'cancelled', 'sending'].includes(existing.status)) return res.status(409).json({ error: existing.status === 'sending' ? 'L’annonce est en cours d’envoi et ne peut pas être annulée maintenant.' : 'Cette annonce est déjà terminée.' });
   const announcement = store.updateAnnouncement(existing.id, { status: 'cancelled', cancelledAt: new Date().toISOString() });
   recordActivity(req, 'Annonce annulée', existing.title || existing.message.slice(0, 80));
   res.json({ announcement });

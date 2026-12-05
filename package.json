@@ -6,7 +6,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "register": "node src/register-commands.js"
+    "register": "node src/register-commands.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -17,7 +18,6 @@
     "express": "^5.1.0",
     "express-rate-limit": "^8.2.1",
     "express-session": "^1.18.2",
-    "helmet": "^8.1.0",
-    "sqlite3": "^6.0.1"
+    "helmet": "^8.1.0"
   }
 }

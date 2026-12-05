@@ -12,13 +12,22 @@ if (configError) {
 const store = require('./store');
 const commands = require('./commands');
 const { SOCIAL_COMMANDS, SOCIAL_PHRASES } = require('./social-commands');
+const { handlePrefixCommand } = require('./prefix-commands');
+const { handleTeamCommand } = require('./team-tools');
+const { handleModerationCommand } = require('./moderation');
+const { handleExtendedCommand } = require('./extended-commands');
+const { handleGamesCommand } = require('./games-commands');
+const { handleMusicCommand } = require('./music-commands');
+const { handleCommunityCommand, handleCommunityEventInteraction } = require('./community-commands');
+const { makeEmbed } = require('./discord-embeds');
 
 const web = require('./web');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildPresences, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates] });
 const processStartedAt = Date.now();
 const scheduledAnnouncementsInFlight = new Set();
-let announcementStartupGuardApplied = false;
+const temporaryBansInFlight = new Set();
+let scheduleStartupGuardApplied = false;
 async function getSocialGif(category) {
   const categories = { kiss:'kiss', hug:'hug', pat:'pat', slap:'slap', cuddle:'cuddle', poke:'poke', blush:'blush', smile:'smile', wave:'wave' };
   const safeCategory = categories[category] || 'hug';
@@ -37,8 +46,11 @@ const xpCooldown = new Map();
 const tempVoiceChannels = new Set();
 store.all();
 
-async function log(guild, message, color = 0x8f71ed) {
-  const channelId = store.getGuild(guild.id).logChannelId;
+async function log(guild, message, color = 0x8f71ed, type = 'server') {
+  const settings = store.getGuild(guild.id);
+  const keys = { messages:'messageLogChannelId', voice:'voiceLogChannelId', joins:'joinLogChannelId', leaves:'leaveLogChannelId', roles:'roleLogChannelId' };
+  const key = keys[type];
+  const channelId = key && Object.hasOwn(settings,key) ? settings[key] : settings.logChannelId;
   if (!channelId) return;
   const channel = await guild.channels.fetch(channelId).catch(() => null);
   if (channel?.isTextBased()) await channel.send({ embeds: [new EmbedBuilder().setColor(color).setDescription(message).setTimestamp()] }).catch(() => {});
@@ -59,19 +71,19 @@ client.on(Events.GuildMemberAdd, async (member) => {
     if (channel?.isTextBased()) {const embed=new EmbedBuilder().setColor(Number.parseInt((settings.welcomeColor||'#806bff').slice(1),16)).setTitle('✨ Bienvenue dans la communauté !').setDescription(content).setThumbnail(member.user.displayAvatarURL({extension:'png',size:256})).addFields({name:'Membres',value:String(member.guild.memberCount),inline:true}).setTimestamp();await channel.send({embeds:[embed],allowedMentions:{users:[member.id]}}).catch(()=>{});}
   }
   await refreshGuildCounters(member.guild);
-  await log(member.guild, `👋 ${member.user.tag} a rejoint le serveur (${member.guild.memberCount} membres).`, 0x50d5a0);
+  await log(member.guild, `👋 ${member.user.tag} a rejoint le serveur (${member.guild.memberCount} membres).`, 0x50d5a0, 'joins');
 });
 
-client.on(Events.GuildMemberRemove, async member => {const cfg=store.getGuild(member.guild.id);if(cfg.leaveChannelId){const channel=await member.guild.channels.fetch(cfg.leaveChannelId).catch(()=>null);if(channel?.isTextBased())await channel.send({embeds:[new EmbedBuilder().setColor(Number.parseInt((cfg.welcomeColor||'#806bff').slice(1),16)).setTitle('Un membre nous quitte').setDescription(`**${member.user.tag}** a quitté le serveur.`).setThumbnail(member.user.displayAvatarURL({extension:'png',size:128})).setTimestamp()],allowedMentions:{parse:[]}}).catch(()=>{});}await refreshGuildCounters(member.guild);await log(member.guild, `↗ ${member.user.tag} a quitté le serveur.`, 0xf39c5a);});
-client.on(Events.GuildMemberUpdate,async(before,after)=>{const added=after.roles.cache.filter(r=>!before.roles.cache.has(r.id)),removed=before.roles.cache.filter(r=>!after.roles.cache.has(r.id));if(added.size||removed.size)await log(after.guild,`Rôles de ${after.user.tag} modifiés. Ajoutés : ${added.map(r=>r.name).join(', ')||'aucun'} · Retirés : ${removed.map(r=>r.name).join(', ')||'aucun'}`);});
-client.on(Events.VoiceStateUpdate,async(before,after)=>{const guild=after.guild||before.guild;await refreshGuildCounters(guild);const cfg=store.getGuild(guild.id);if(after.channelId&&after.channelId===cfg.joinToCreateChannelId&&after.member&&!after.member.user.bot){try{const channel=await guild.channels.create({name:`Vocal · ${after.member.displayName}`.slice(0,100),type:ChannelType.GuildVoice,parent:cfg.tempVoiceCategoryId||undefined,permissionOverwrites:[{id:after.member.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.Connect]}]});tempVoiceChannels.add(channel.id);await after.member.voice.setChannel(channel);}catch(error){console.error('Création vocal temporaire:',error.message);}}const departed=before.channel;if(departed&&tempVoiceChannels.has(departed.id)&&departed.members.size===0){tempVoiceChannels.delete(departed.id);await departed.delete('Salon vocal temporaire vide').catch(()=>{});}});
+client.on(Events.GuildMemberRemove, async member => {const cfg=store.getGuild(member.guild.id);if(cfg.leaveChannelId){const channel=await member.guild.channels.fetch(cfg.leaveChannelId).catch(()=>null);if(channel?.isTextBased())await channel.send({embeds:[new EmbedBuilder().setColor(Number.parseInt((cfg.welcomeColor||'#806bff').slice(1),16)).setTitle('Un membre nous quitte').setDescription(`**${member.user.tag}** a quitté le serveur.`).setThumbnail(member.user.displayAvatarURL({extension:'png',size:128})).setTimestamp()],allowedMentions:{parse:[]}}).catch(()=>{});}await refreshGuildCounters(member.guild);await log(member.guild, `↗ ${member.user.tag} a quitté le serveur.`, 0xf39c5a, 'leaves');});
+client.on(Events.GuildMemberUpdate,async(before,after)=>{const added=after.roles.cache.filter(r=>!before.roles.cache.has(r.id)),removed=before.roles.cache.filter(r=>!after.roles.cache.has(r.id));if(added.size||removed.size)await log(after.guild,`Rôles de ${after.user.tag} modifiés. Ajoutés : ${added.map(r=>r.name).join(', ')||'aucun'} · Retirés : ${removed.map(r=>r.name).join(', ')||'aucun'}`,0x8f71ed,'roles');});
+client.on(Events.VoiceStateUpdate,async(before,after)=>{const guild=after.guild||before.guild;await refreshGuildCounters(guild);const cfg=store.getGuild(guild.id);if(after.channelId&&after.channelId===cfg.joinToCreateChannelId&&after.member&&!after.member.user.bot){try{const channel=await guild.channels.create({name:`Vocal · ${after.member.displayName}`.slice(0,100),type:ChannelType.GuildVoice,parent:cfg.tempVoiceCategoryId||undefined,permissionOverwrites:[{id:after.member.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.Connect]}]});tempVoiceChannels.add(channel.id);await after.member.voice.setChannel(channel);}catch(error){console.error('Création vocal temporaire:',error.message);}}const departed=before.channel;if(departed&&tempVoiceChannels.has(departed.id)&&departed.members.size===0){tempVoiceChannels.delete(departed.id);await departed.delete('Salon vocal temporaire vide').catch(()=>{});}if(after.member&&!after.member.user.bot&&before.channelId!==after.channelId)await log(guild,`🔊 ${after.member.user.tag} · ${before.channel?.name||'déconnecté'} → ${after.channel?.name||'déconnecté'}`,0x8f71ed,'voice');});
 client.on(Events.MessageDelete, (message) => {
   if (!message.guild || message.author?.bot) return;
-  log(message.guild, `🗑️ Message supprimé dans <#${message.channelId}> par ${message.author?.tag || 'un membre'} : ${(message.content || '[contenu non disponible]').slice(0, 700)}`, 0xff6b82);
+  log(message.guild, `🗑️ Message supprimé dans <#${message.channelId}> par ${message.author?.tag || 'un membre'} : ${(message.content || '[contenu non disponible]').slice(0, 700)}`, 0xff6b82, 'messages');
 });
 client.on(Events.MessageUpdate, (before, after) => {
   if (!after.guild || after.author?.bot || before.content === after.content) return;
-  log(after.guild, `✏️ Message modifié dans <#${after.channelId}> par ${after.author?.tag} : ${(before.content || '').slice(0, 300)} → ${(after.content || '').slice(0, 300)}`, 0xf0b85b);
+  log(after.guild, `✏️ Message modifié dans <#${after.channelId}> par ${after.author?.tag} : ${(before.content || '').slice(0, 300)} → ${(after.content || '').slice(0, 300)}`, 0xf0b85b, 'messages');
 });
 
 client.on(Events.MessageCreate, async (message) => {
@@ -79,8 +91,10 @@ client.on(Events.MessageCreate, async (message) => {
   const settings = store.getGuild(message.guild.id);
   if(settings.xpEnabled){const key=`${message.guild.id}:${message.author.id}`,now=Date.now();if(now-(xpCooldown.get(key)||0)>60_000){xpCooldown.set(key,now);const prior=store.getXP(message.guild.id,message.author.id);const earned=store.addXP(message.guild.id,message.author.id,message.author.tag,Math.floor(Math.random()*11)+10);if(earned.level>prior.level){await message.channel.send({content:`✨ ${message.author}, tu passes au niveau **${earned.level}** !`,allowedMentions:{users:[message.author.id]}}).catch(()=>{});for(const reward of settings.xpRewards||[]){if(message.member&&Number(reward.level)<=earned.level&&reward.roleId&&!message.member.roles.cache.has(reward.roleId)){const role=await message.guild.roles.fetch(reward.roleId).catch(()=>null);if(role?.editable&&message.member.manageable&&role.position<message.guild.members.me.roles.highest.position)await message.member.roles.add(role,'Récompense de niveau ANG3L').catch(()=>{});}}}}}
   if (!settings.moderationEnabled) return;
+  if ((settings.moderationWhitelistUserIds || []).includes(message.author.id) || (settings.moderationWhitelistChannelIds || []).includes(message.channelId)) return;
   const normalized = message.content.toLocaleLowerCase('fr');
-  const blocked = Array.isArray(settings.blockedWords) && settings.blockedWords.some((word) => word && normalized.includes(word.toLocaleLowerCase('fr')));
+  const blacklisted = Array.isArray(settings.moderationBlacklistUserIds) && settings.moderationBlacklistUserIds.includes(message.author.id);
+  const blocked = blacklisted || (Array.isArray(settings.blockedWords) && settings.blockedWords.some((word) => word && normalized.includes(String(word).toLocaleLowerCase('fr'))));
   const blockedDiscordInvite = Boolean(settings.antiDiscordLinksEnabled && /https?:\/\/(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content));
   const now = Date.now();
   const key = `${message.guild.id}:${message.author.id}`;
@@ -92,7 +106,7 @@ client.on(Events.MessageCreate, async (message) => {
     const lastNotice = moderationNoticeAt.get(key) || 0;
     if (now - lastNotice > 15_000) {
       moderationNoticeAt.set(key, now);
-      const why = blocked ? 'un terme filtré' : blockedDiscordInvite ? 'un lien d’invitation Discord' : 'un envoi répété trop rapide';
+      const why = blacklisted ? 'un compte bloqué par le staff' : blocked ? 'un terme filtré' : blockedDiscordInvite ? 'un lien d’invitation Discord' : 'un envoi répété trop rapide';
       const warning = await message.channel.send({ content: `<@${message.author.id}>, ton message a été retiré car il contient ${why}.`, allowedMentions: { users: [message.author.id] } }).catch(() => null);
       if (warning) setTimeout(() => warning.delete().catch(() => {}), 7000);
       await log(message.guild, `🛡️ Message de ${message.author.tag} retiré (${why}) dans <#${message.channelId}>.`, 0xff6b82);
@@ -161,42 +175,42 @@ client.on(Events.MessageCreate, async (message) => {
   const canModerate = message.member.permissions.has(PermissionFlagsBits.Administrator) || message.member.permissions.has(PermissionFlagsBits.ManageMessages);
 
   try {
-    if (command === 'help') {
-      const help = new EmbedBuilder().setColor(0x8b5cf6).setTitle('Commandes Ang3l Manager').setDescription([
-        `\`${prefix}help\` · affiche cette aide`, `\`${prefix}clear <1-100>\` · efface des messages (staff)`, `\`${prefix}userinfo [@membre]\` · informations sur un membre`, `\`${prefix}serverinfo\` · informations sur le serveur`, `\`${prefix}say <texte>\` · publie un texte (staff)`, `\`${prefix}poll question | option 1 | option 2\` · crée un sondage`,
-        `\`${prefix}rank\` / \`${prefix}leaderboard\` · progression et classement XP`, `\`${prefix}warn @membre motif\`, \`${prefix}warns @membre\`, \`${prefix}unwarn ID\` · avertissements staff`, `\`${prefix}lock\` / \`${prefix}unlock\` / \`${prefix}slowmode secondes\` · outils de modération`, `\`${prefix}8ball\`, \`${prefix}coinflip\`, \`${prefix}avatar\`, \`${prefix}banner\` · commandes communauté`,
-      ].join('\n'));
-      const sent = await message.channel.send({ embeds: [help] });
-      setTimeout(() => sent.delete().catch(() => {}), 30_000);
-      return;
-    }
+    if (await handlePrefixCommand({ command, args, message, prefix, store, settings, pollComponents })) return;
+    if (await handleTeamCommand({ command, args, message, prefix, store })) return;
+    if (await handleModerationCommand({ command, args, message, prefix, store })) return;
+    if (await handleExtendedCommand({ command, args, message, prefix, store })) return;
+    if (await handleCommunityCommand({ command, args, message, prefix, store })) return;
+    if (await handleGamesCommand({ command, args, message, prefix, store })) return;
+    if (await handleMusicCommand({ command, args, message, prefix, store })) return;
     if (command === 'clear') {
       const amount = Number(args[0]);
-      if (!canModerate) return message.channel.send('Cette commande est réservée au staff.');
-      if (!Number.isInteger(amount) || amount < 1 || amount > 100) return message.channel.send(`Utilisation : \`${prefix}clear 1-100\`.`);
-      const deleted = await message.channel.bulkDelete(amount, true);
-      store.addActivity({ guildId: message.guildId, actorId: message.author.id, actorName: message.author.tag, action: 'Messages effacés', detail: `${deleted.size} dans #${message.channel.name}`, createdAt: new Date().toISOString() });
-      const note = await message.channel.send(`${deleted.size} message(s) effacé(s).`);
-      setTimeout(() => note.delete().catch(() => {}), 5000);
+      if (!canModerate) return message.reply({ embeds: [makeEmbed({ tone: 'moderation', title: 'Accès réservé à la modération', description: 'Cette commande demande **Gérer les messages**.' })], allowedMentions: { repliedUser: false } });
+      if (!Number.isInteger(amount) || amount < 1 || amount > 100) return message.reply({ embeds: [makeEmbed({ tone: 'error', title: 'Quantité invalide', description: `Utilisation : \`${prefix}clear 1-100\` (maximum 100).` })], allowedMentions: { repliedUser: false } });
+      if (!message.guild.members.me?.permissionsIn(message.channel).has(PermissionFlagsBits.ManageMessages)) return message.reply({ embeds: [makeEmbed({ tone: 'error', title: 'Permission du bot manquante', description: 'ANG3L MANAGER doit pouvoir gérer les messages dans ce salon.' })], allowedMentions: { repliedUser: false } });
+      const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`clear:${message.id}:confirm`).setLabel(`Supprimer ${amount} messages`).setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId(`clear:${message.id}:cancel`).setLabel('Annuler').setStyle(ButtonStyle.Secondary));
+      const confirmation = await message.channel.send({ embeds: [makeEmbed({ tone: 'moderation', title: 'Confirmer le nettoyage', description: `ANG3L MANAGER supprimera jusqu’à **${amount}** messages récents. Les messages trop anciens sont ignorés par Discord.`, footer: 'Cette confirmation expire dans 20 secondes.' })], components: [row] });
+      const collector = confirmation.createMessageComponentCollector({ time: 20_000, filter: interaction => interaction.customId.startsWith(`clear:${message.id}:`) });
+      let cleanupRunning = false;
+      collector.on('collect', async interaction => {
+        if (interaction.user.id !== message.author.id) { await interaction.reply({ content: 'Seule la personne ayant lancé le nettoyage peut confirmer.', ephemeral: true }); return; }
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages) && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) { await interaction.reply({ content: 'Ta permission de modération a changé ; relance la commande si besoin.', ephemeral: true }); collector.stop('permission-lost'); return; }
+        if (!message.guild.members.me?.permissionsIn(message.channel).has(PermissionFlagsBits.ManageMessages)) { await interaction.reply({ content: 'Le bot n’a plus la permission Gérer les messages dans ce salon.', ephemeral: true }); collector.stop('bot-permission-lost'); return; }
+        if (interaction.customId.endsWith('cancel')) { await interaction.update({ embeds: [makeEmbed({ tone: 'info', title: 'Nettoyage annulé' })], components: [] }); collector.stop('cancelled'); return; }
+        if (cleanupRunning) { await interaction.reply({ content: 'Le nettoyage est déjà en cours.', ephemeral: true }); return; }
+        cleanupRunning = true;
+        await interaction.deferUpdate();
+        try {
+          const deleted = await message.channel.bulkDelete(amount, true);
+          store.addActivity({ guildId: message.guildId, actorId: message.author.id, actorName: message.author.tag, action: 'Messages effacés', detail: `${deleted.size} dans #${message.channel.name}`, createdAt: new Date().toISOString() });
+          await confirmation.edit({ embeds: [makeEmbed({ tone: 'success', title: 'Salon nettoyé', description: `${deleted.size} message(s) supprimé(s).`, footer: 'ANG3L MANAGER · Modération' })], components: [] });
+        } catch (error) {
+          await confirmation.edit({ embeds: [makeEmbed({ tone: 'error', title: 'Nettoyage impossible', description: 'Vérifie les permissions du bot puis réessaie.' })], components: [] }).catch(() => {});
+          console.warn('[clear] bulk delete failed:', error.message);
+        }
+        collector.stop('completed');
+      });
+      collector.on('end', (_, reason) => { if (reason === 'time') confirmation.edit({ embeds: [makeEmbed({ tone: 'info', title: 'Confirmation expirée' })], components: [] }).catch(() => {}); });
       return;
-    }
-    if (command === 'userinfo') {
-      const user = message.mentions.users.first() || message.author;
-      const member = await message.guild.members.fetch(user.id).catch(() => null);
-      const embed = new EmbedBuilder().setColor(0x53b8ff).setTitle(`Membre · ${user.tag}`).setThumbnail(user.displayAvatarURL()).addFields(
-        { name: 'Compte créé', value: `<t:${Math.floor(user.createdTimestamp / 1000)}:D>`, inline: true },
-        { name: 'A rejoint le serveur', value: member?.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:D>` : 'Inconnu', inline: true },
-        { name: 'Rôles', value: member ? (member.roles.cache.filter((role) => role.id !== message.guildId).map((role) => role.toString()).join(', ').slice(0, 900) || 'Aucun') : 'Non disponible' },
-      );
-      return message.channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
-    }
-    if (command === 'serverinfo') {
-      const embed = new EmbedBuilder().setColor(0x53b8ff).setTitle(message.guild.name).setThumbnail(message.guild.iconURL()).addFields(
-        { name: 'Membres', value: String(message.guild.memberCount), inline: true },
-        { name: 'Salons', value: String(message.guild.channels.cache.size), inline: true },
-        { name: 'Créé le', value: `<t:${Math.floor(message.guild.createdTimestamp / 1000)}:D>`, inline: true },
-      );
-      return message.channel.send({ embeds: [embed] });
     }
     if (command === 'say') {
       if (!canModerate) return message.channel.send('Cette commande est réservée au staff.');
@@ -206,21 +220,6 @@ client.on(Events.MessageCreate, async (message) => {
       store.addActivity({ guildId: message.guildId, actorId: message.author.id, actorName: message.author.tag, action: 'Message publié', detail: `#${message.channel.name}`, createdAt: new Date().toISOString() });
       return;
     }
-    if (command === 'poll') {
-      const parts = message.content.slice(prefix.length + rawCommand.length).trim().split('|').map((part) => part.trim()).filter(Boolean);
-      const question = parts.shift();
-      if (!question || parts.length < 2 || parts.length > 6 || parts.some((option) => option.length > 120)) return message.channel.send(`Utilisation : \`${prefix}poll question | option 1 | option 2\` (2 à 6 choix).`);
-      const emoji = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣'];
-      const pollId=crypto.randomUUID();store.addPoll({id:pollId,guildId:message.guildId,channelId:message.channelId,question,options:parts,votes:{},createdAt:new Date().toISOString(),closed:false});
-      const embed=new EmbedBuilder().setColor(Number.parseInt((settings.welcomeColor||'#806bff').slice(1),16)).setTitle(`📊 ${question.slice(0,240)}`).setDescription(parts.map((option,index)=>`**${index+1}.** ${option}\n0 vote · ░░░░░░░░░░`).join('\n\n')).setFooter({text:`Sondage par ${message.author.tag} · Clique pour voter`}).setTimestamp();
-      await message.channel.send({embeds:[embed],components:pollComponents(pollId,parts)});
-      return;
-    }
-    if(command==='8ball'){const answers=['Oui, sans hésiter.','C’est très probable.','Les signes sont positifs.','Réessaie plus tard.','Je ne peux pas le prédire.','Mieux vaut ne pas compter dessus.','Les signes sont mitigés.'];return message.reply({content:`🎱 ${answers[Math.floor(Math.random()*answers.length)]}`,allowedMentions:{repliedUser:false}});}
-    if(command==='coinflip')return message.reply({content:Math.random()<0.5?'🪙 Pile !':'🪙 Face !',allowedMentions:{repliedUser:false}});
-    if(command==='avatar'||command==='banner'){const user=message.mentions.users.first()||message.author;const member=await message.guild.members.fetch(user.id).catch(()=>null);const url=command==='banner'?(await user.fetch()).bannerURL({extension:'png',size:1024}):user.displayAvatarURL({extension:'png',size:1024});return message.reply({content:url||'Aucune bannière personnalisée pour ce compte.',allowedMentions:{parse:[]}});}
-    if(command==='rank'){const row=store.getXP(message.guildId,message.author.id);return message.reply({content:`🏅 **${message.author.tag}** · niveau ${row.level||0} · ${row.xp||0} XP`,allowedMentions:{repliedUser:false}});}
-    if(command==='leaderboard'){const rows=store.leaderboard(message.guildId);return message.reply({embeds:[new EmbedBuilder().setColor(0x25c5d9).setTitle('🏆 Classement ANG3L').setDescription(rows.length?rows.map((row,i)=>`**${i+1}.** ${row.username} — niveau ${row.level||0} · ${row.xp} XP`).join('\n'):'Pas encore de points XP.').setTimestamp()]});}
     if(command==='warn'){if(!canModerate)return message.reply('Cette commande est réservée à la modération.');const target=message.mentions.members.first(),reason=args.slice(1).join(' ').trim();if(!target||!reason)return message.reply(`Usage : ${prefix}warn @membre motif`);const warning={id:crypto.randomUUID().slice(0,8),guildId:message.guildId,memberId:target.id,memberName:target.user.tag,reason:reason.slice(0,500),moderatorId:message.author.id,moderatorName:message.author.tag,createdAt:new Date().toISOString()};store.addWarning(warning);await message.channel.send(`⚠️ ${target} a reçu un avertissement. Référence : ${warning.id} — ${warning.reason}`);return;}
     if(command==='warns'){if(!canModerate)return message.reply('Cette commande est réservée à la modération.');const target=message.mentions.users.first();if(!target)return message.reply(`Usage : ${prefix}warns @membre`);const rows=store.listWarnings(message.guildId).filter(w=>w.memberId===target.id).slice(0,10);return message.reply({content:rows.length?rows.map(w=>`${w.id} · ${w.reason} · ${new Date(w.createdAt).toLocaleDateString('fr-FR')}`).join('\n'):'Aucun avertissement.',allowedMentions:{parse:[]}});}
     if(command==='unwarn'){if(!canModerate)return message.reply('Cette commande est réservée à la modération.');const removed=store.removeWarning(message.guildId,args[0]);return message.reply(removed?`Avertissement ${removed.id} retiré.`:`Avertissement introuvable. Usage : ${prefix}unwarn ID`);}
@@ -228,6 +227,7 @@ client.on(Events.MessageCreate, async (message) => {
     if(command==='slowmode'){if(!canModerate)return message.reply('Cette commande est réservée à la modération.');const seconds=Number(args[0]);if(!Number.isInteger(seconds)||seconds<0||seconds>21600)return message.reply(`Usage : ${prefix}slowmode 0-21600`);await message.channel.setRateLimitPerUser(seconds);return message.reply(`Mode lent réglé sur ${seconds} seconde(s).`);}
   } catch (error) {
     console.error('Erreur commande préfixée:', error.message);
+    await message.reply({ embeds: [makeEmbed({ tone: 'error', title: 'Commande indisponible', description: 'La commande n’a pas pu aboutir. Réessaie dans un instant.', footer: 'ANG3L MANAGER · Aide' })], allowedMentions: { repliedUser: false } }).catch(() => {});
   }
 });
 
@@ -256,6 +256,7 @@ async function openTicket(interaction, reason='Support') {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if(await handleCommunityEventInteraction(interaction,store))return;
   if(interaction.isButton()&&interaction.customId.startsWith('poll:')){const [,pollId,indexText]=interaction.customId.split(':');const poll=store.getPoll(pollId);const choice=Number(indexText);if(!poll||poll.guildId!==interaction.guildId||poll.closed||!poll.options[choice])return interaction.reply({content:'Ce sondage est fermé ou indisponible.',flags:MessageFlags.Ephemeral});const updated=store.votePoll(pollId,interaction.user.id,choice);if(!updated)return interaction.reply({content:'Ce sondage est fermé.',flags:MessageFlags.Ephemeral});const counts=poll.options.map((_,i)=>Object.values(updated.votes).filter(v=>v===i).length),total=counts.reduce((a,b)=>a+b,0);const embed=new EmbedBuilder().setColor(Number.parseInt((settings.welcomeColor||'#806bff').slice(1),16)).setTitle(`📊 ${poll.question.slice(0,240)}`).setDescription(poll.options.map((option,i)=>{const percent=total?Math.round(counts[i]/total*100):0;const bar='█'.repeat(Math.round(percent/10))+'░'.repeat(10-Math.round(percent/10));return `**${i+1}.** ${option}\n\`${counts[i]} vote${counts[i]>1?'s':''} · ${percent}%\` ${bar}`;}).join('\n\n')).setFooter({text:`${total} vote(s) · Tu peux modifier ton choix`});const row=new ActionRowBuilder().addComponents(poll.options.map((option,i)=>new ButtonBuilder().setCustomId(`poll:${pollId}:${i}`).setLabel(option.slice(0,65)).setStyle(ButtonStyle.Secondary)));return interaction.update({embeds:[embed],components:pollComponents(pollId,poll.options)});}
   if(interaction.isButton()&&interaction.customId.startsWith('giveaway:enter:')){const giveawayId=interaction.customId.split(':')[2],giveaway=store.getGiveaway(giveawayId);if(!giveaway||giveaway.guildId!==interaction.guildId||giveaway.status!=='open')return interaction.reply({content:'Ce concours est terminé.',flags:MessageFlags.Ephemeral});const entrants=[...new Set([...(giveaway.entrants||[]),interaction.user.id])];store.updateGiveaway(giveawayId,{entrants});return interaction.reply({content:'Ta participation est enregistrée. Bonne chance !',flags:MessageFlags.Ephemeral});}
   if(interaction.isStringSelectMenu()&&interaction.customId==='ticket:open'){
@@ -292,9 +293,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     if (interaction.commandName === 'announce') {
       const channel = interaction.options.getChannel('salon');
-      await channel.send({ content: interaction.options.getString('message'), allowedMentions: { parse: [] } });
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) return interaction.reply({ embeds: [makeEmbed({ tone: 'moderation', title: 'Accès réservé à l’administration', description: 'La publication express demande la permission Administrateur.' })], flags: MessageFlags.Ephemeral });
+      const botPermissions = channel.permissionsFor(interaction.guild.members.me);
+      if (!channel.isTextBased() || !botPermissions?.has(PermissionFlagsBits.SendMessages) || !botPermissions?.has(PermissionFlagsBits.EmbedLinks)) return interaction.reply({ embeds: [makeEmbed({ tone: 'error', title: 'Publication impossible', description: 'Le bot doit pouvoir envoyer des messages et des embeds dans ce salon.' })], flags: MessageFlags.Ephemeral });
+      const body = interaction.options.getString('message');
+      await channel.send({ embeds: [makeEmbed({ tone: 'info', title: 'Annonce', description: body, footer: `ANG3L MANAGER · ${interaction.guild.name}` })], allowedMentions: { parse: [] } });
       await log(interaction.guild, `📢 Annonce publiée par ${interaction.user.tag} dans <#${channel.id}>.`);
-      return interaction.reply({ content: 'Annonce publiée.', ephemeral: true });
+      return interaction.reply({ embeds: [makeEmbed({ tone: 'success', title: 'Annonce publiée', description: `Ton message a été envoyé dans <#${channel.id}>.` })], flags: MessageFlags.Ephemeral });
     }
     if (interaction.commandName === 'suggest') {
       const channelId = store.getGuild(interaction.guildId).suggestionChannelId;
@@ -329,14 +334,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 async function publishScheduled() {
-  if (!announcementStartupGuardApplied) {
+  if (!scheduleStartupGuardApplied) {
     const skipped = store.skipOverdueAnnouncements(processStartedAt);
-    announcementStartupGuardApplied = true;
-    if (skipped) console.warn(`[schedule] ${skipped} annonce(s) échue(s) ou invalide(s) suspendue(s) au démarrage; vérifie-les dans le dashboard.`);
+    const skippedReminders = store.skipOverdueReminders(processStartedAt);
+    scheduleStartupGuardApplied = true;
+    if (skipped || skippedReminders) console.warn(`[schedule] ${skipped} annonce(s) et ${skippedReminders} rappel(s) échus ou invalides suspendus au démarrage; vérifie-les dans le dashboard.`);
   }
   for (const item of store.dueAnnouncements(Date.now())) {
     if (scheduledAnnouncementsInFlight.has(item.id)) continue;
     scheduledAnnouncementsInFlight.add(item.id);
+    store.updateAnnouncement(item.id, { status: 'sending', sendStartedAt: new Date().toISOString() });
     try {
       const guild = await client.guilds.fetch(item.guildId);
       const channel = await guild.channels.fetch(item.channelId);
@@ -358,8 +365,24 @@ async function publishScheduled() {
 }
 
 async function publishCommunitySchedules(){
-  for(const reminder of store.dueReminders(Date.now())){try{const guild=await client.guilds.fetch(reminder.guildId),channel=await guild.channels.fetch(reminder.channelId);if(!channel?.isTextBased())throw new Error('Salon introuvable');await channel.send({embeds:[new EmbedBuilder().setColor(0x25c5d9).setTitle('⏰ Rappel ANG3L').setDescription(reminder.message).setTimestamp()],allowedMentions:{parse:[]}});store.updateReminder(reminder.id,{status:'published',publishedAt:new Date().toISOString()});}catch(error){store.updateReminder(reminder.id,{status:'failed',error:String(error.message).slice(0,200)});}}
+  for(const reminder of store.dueReminders(Date.now())){try{store.updateReminder(reminder.id,{status:'sending',sendStartedAt:new Date().toISOString()});const guild=await client.guilds.fetch(reminder.guildId),channel=await guild.channels.fetch(reminder.channelId);if(!channel?.isTextBased())throw new Error('Salon introuvable');const targetId=/^\d{17,20}$/.test(String(reminder.userId||''))?reminder.userId:null;await channel.send({embeds:[makeEmbed({tone:'info',title:'⏰ Rappel ANG3L',description:`${targetId?`<@${targetId}> · `:''}${reminder.message}`,footer:'ANG3L MANAGER · Rappel'})],allowedMentions:{users:targetId?[targetId]:[]}});store.updateReminder(reminder.id,{status:'published',publishedAt:new Date().toISOString()});}catch(error){store.updateReminder(reminder.id,{status:'failed',error:String(error.message).slice(0,200)});}}
   for(const giveaway of store.all().giveaways.filter(g=>g.status==='open'&&Date.parse(g.endsAt)<=Date.now())){try{const guild=await client.guilds.fetch(giveaway.guildId),channel=await guild.channels.fetch(giveaway.channelId),message=channel?.messages?await channel.messages.fetch(giveaway.messageId):null;const entrants=giveaway.entrants||[],winner=entrants.length?entrants[Math.floor(Math.random()*entrants.length)]:null;store.updateGiveaway(giveaway.id,{status:'ended',winnerId:winner||null,endedAt:new Date().toISOString()});if(message){const embed=new EmbedBuilder().setColor(0x25c5d9).setTitle(`🎁 ${giveaway.title}`).setDescription(winner?`Gagnant : <@${winner}>\nParticipants : **${entrants.length}**`:`Concours terminé sans participant.`).setTimestamp();await message.edit({embeds:[embed],components:[]});if(winner)await channel.send({content:`🎉 Félicitations <@${winner}> ! Tu remportes **${giveaway.title}**.`,allowedMentions:{users:[winner]}});}}catch(error){store.updateGiveaway(giveaway.id,{status:'failed',error:String(error.message).slice(0,200)});}}
+}
+
+async function releaseExpiredTemporaryBans(){
+  for(const entry of store.dueTempBans(Date.now())){
+    if(temporaryBansInFlight.has(entry.id))continue;
+    temporaryBansInFlight.add(entry.id);
+    try{
+      const guild=await client.guilds.fetch(entry.guildId);
+      await guild.members.unban(entry.userId,`Fin du bannissement temporaire · cas ${entry.caseId}`);
+      store.updateTempBan(entry.id,{status:'completed',completedAt:new Date().toISOString()});
+      store.addActivity({guildId:entry.guildId,action:'Bannissement temporaire terminé',detail:`Utilisateur ${entry.userId} · cas ${entry.caseId}`,createdAt:new Date().toISOString()});
+    }catch(error){
+      store.updateTempBan(entry.id,{lastAttemptAt:new Date().toISOString(),lastError:String(error.message).slice(0,200)});
+      console.warn(`[tempban] Débannissement différé ${entry.id}: ${error.message}`);
+    }finally{temporaryBansInFlight.delete(entry.id);}
+  }
 }
 
 async function publishDuePartnerships() {
@@ -394,6 +417,6 @@ async function publishDuePartnerships() {
 
 client.login(config.discordToken).then(() => {
   web.start(client, config.port);
-  setInterval(() => { publishScheduled(); publishDuePartnerships(); publishCommunitySchedules(); store.expirePartnerships(Date.now()); }, 30_000);
+  setInterval(() => { publishScheduled(); publishDuePartnerships(); publishCommunitySchedules(); releaseExpiredTemporaryBans(); store.expirePartnerships(Date.now()); }, 30_000);
   publishScheduled(); publishDuePartnerships(); publishCommunitySchedules();
 }).catch((error) => { console.error('Connexion Discord impossible:', error.message); process.exit(1); });
