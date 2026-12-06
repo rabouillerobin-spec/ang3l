@@ -22,6 +22,7 @@
       <button class="nav-item" data-view="suggestions">✧ <span>Suggestions</span></button>
       <button class="nav-item" data-view="community">✦ <span>Actions rapides</span></button></div>
       <div class="nav-group"><small>COMMUNAUTÉ & PARTENARIATS</small><button class="nav-item" data-view="partnerships">⇄ <span>Répertoire & demandes</span><i id="request-count"></i></button></div>
+      <div class="nav-group"><small>OUTILS IA</small><button class="nav-item" data-view="architect">✧ <span>Architecte de serveur</span></button></div>
       <div class="nav-group"><small>FUN & COMMANDES</small><button class="nav-item" data-view="commands">&#8981; <span>Catalogue des commandes</span></button><button class="nav-item" data-view="community">&#9825; <span>Social & perso</span></button></div>
     </nav>
     <div class="sidebar-bottom"><span class="online-dot"></span> Bot prêt à gérer<br><small>Statut synchronisé avec Discord</small></div>
@@ -132,6 +133,15 @@
               <div id="command-empty" class="panel command-empty" hidden><h2>Aucun r&eacute;sultat</h2><p class="muted">Essaie un autre terme ou s&eacute;lectionne un autre module.</p></div>
             </div>
           </div>
+        </section>
+        <section class="view" id="view-architect">
+          <div class="page-heading"><div class="eyebrow">ORGANISATION ASSISTÉE</div><h1>Architecte de serveur</h1><p class="muted">Décris l’ambiance de ton serveur, ajuste les propositions puis crée uniquement les salons sélectionnés.</p></div>
+          <article class="panel architect-brief-panel"><div class="architect-panel-heading"><div><div class="eyebrow">ÉTAPE 1 · BRIEF</div><h2>Quel espace veux-tu construire ?</h2></div><span id="architect-ai-status" class="architect-status">Vérification…</span></div>
+            <label for="architect-brief">Description du serveur<textarea id="architect-brief" rows="4" maxlength="500" placeholder="Ex. serveur gaming chill en français, avec une équipe active, des salons pour les jeux et des vocaux détente…"></textarea></label>
+            <div class="architect-brief-footer"><small class="hint">8 à 500 caractères. Sans clé IA, des modèles locaux par thème restent disponibles.</small><button id="architect-generate" class="button primary" type="button">Générer des propositions</button></div>
+          </article>
+          <article id="architect-preview-panel" class="panel architect-preview-panel" hidden><div class="architect-panel-heading"><div><div class="eyebrow">ÉTAPE 2 · APERÇU</div><h2>Choisis et ajuste les salons</h2></div><span id="architect-plan-count" class="architect-status"></span></div><p id="architect-plan-message" class="muted"></p><div id="architect-plan" class="architect-plan"></div><div class="architect-create-row"><small class="hint">Maximum : 8 catégories et 40 salons. Le bot doit avoir la permission « Gérer les salons ».</small><button id="architect-create" class="button primary" type="button">Créer les salons sélectionnés</button></div></article>
+          <article id="architect-report" class="panel architect-report" aria-live="polite" hidden></article>
         </section>
         <section class="view" id="view-suggestions"><div class="page-heading"><div class="eyebrow">IDÉES DE LA COMMUNAUTÉ</div><h1>Suggestions</h1><p class="muted">Consulte les idées reçues et indique celles qui sont retenues.</p></div><div id="suggestion-list" class="member-list"></div></section>
         <section class="view" id="view-partnerships"><div class="page-heading"><div class="eyebrow">COMMUNAUTÉS</div><h1>Partenariats</h1></div><div class="tabs"><button class="tab active" data-tab="directory">Répertoire</button><button class="tab" data-tab="requests">Demandes <span id="tab-pending">0</span></button><button class="tab" data-tab="history">Historique</button><button class="tab" data-tab="prospecting">Prospection</button></div><div id="partnership-content"></div></section>

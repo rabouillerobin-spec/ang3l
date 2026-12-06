@@ -2,6 +2,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 let me = null, activeGuild = null, currentTab = 'directory', guildCache = [], botClientId = '', activeConversationId = null;
 let communityCache = { ticketSnippets: [] };
+let architectPlan = null;
 let COMMAND_CATALOG = [];
 let COMMAND_CATALOG_META={total:0,executable:0,categories:{}};
 let commandCatalogContext={community:{},tickets:{}};
@@ -71,6 +72,75 @@ function notice(message, error = false) {
   const box = document.createElement('div'); box.className = `notice toast${error ? ' error' : ''}`; box.textContent = message;
   root.append(box); setTimeout(() => box.remove(), 5000);
 }
+async function loadArchitectWorkspace() {
+  if (!activeGuild?.id) return;
+  try {
+    const status = await api(`/api/guild/${activeGuild.id}/architect/status`);
+    $('#architect-ai-status').textContent = status.aiEnabled ? 'Gemini actif · secours local prêt' : 'Mode local · secours intelligent';
+    $('#architect-ai-status').classList.toggle('is-local', !status.aiEnabled);
+  } catch (error) { $('#architect-ai-status').textContent = 'État IA indisponible'; notice(error.message, true); }
+}
+function renderArchitectPlan(data) {
+  architectPlan = data;
+  const root = $('#architect-plan'); root.replaceChildren();
+  data.categories.forEach((category, categoryIndex) => {
+    const fieldset = document.createElement('fieldset'); fieldset.className = 'architect-category';
+    const legend = document.createElement('legend');
+    const categoryCheck = document.createElement('input'); categoryCheck.type = 'checkbox'; categoryCheck.checked = true; categoryCheck.dataset.architectCategory = String(categoryIndex); categoryCheck.setAttribute('aria-label', `Sélectionner les salons de ${category.name}`);
+    const categoryName = document.createElement('input'); categoryName.value = category.name; categoryName.maxLength = 90; categoryName.dataset.architectCategoryName = String(categoryIndex); categoryName.setAttribute('aria-label', 'Nom de la catégorie');
+    legend.append(categoryCheck, document.createTextNode(' Catégorie '), categoryName); fieldset.append(legend);
+    category.channels.forEach((channel, channelIndex) => {
+      const row = document.createElement('label'); row.className = 'architect-channel';
+      const check = document.createElement('input'); check.type = 'checkbox'; check.checked = true; check.dataset.architectChannel = `${categoryIndex}:${channelIndex}`;
+      const name = document.createElement('input'); name.value = channel.name; name.maxLength = 90; name.dataset.architectName = `${categoryIndex}:${channelIndex}`; name.setAttribute('aria-label', 'Nom du salon');
+      const type = document.createElement('select'); type.dataset.architectType = `${categoryIndex}:${channelIndex}`; type.setAttribute('aria-label', 'Type de salon');
+      type.add(new Option('Texte', 'text')); type.add(new Option('Vocal', 'voice')); type.value = channel.type;
+      row.append(check, name, type); fieldset.append(row);
+    });
+    root.append(fieldset);
+  });
+  $$('[data-architect-category]', root).forEach((check) => check.addEventListener('change', () => {
+    const prefix = `${check.dataset.architectCategory}:`;
+    $$('[data-architect-channel]', root).filter((item) => item.dataset.architectChannel.startsWith(prefix)).forEach((item) => { item.checked = check.checked; });
+  }));
+  $('#architect-plan-count').textContent = `${data.totalChannels} salons proposés`;
+  $('#architect-plan-message').textContent = data.message || 'Vérifie les noms et la sélection avant création.';
+  $('#architect-preview-panel').hidden = false; $('#architect-report').hidden = true;
+}
+function readArchitectSelection() {
+  return [...$('#architect-plan').querySelectorAll('.architect-category')].map((fieldset, categoryIndex) => {
+    const channels = [...fieldset.querySelectorAll('[data-architect-channel]:checked')].map((check) => {
+      const key = check.dataset.architectChannel;
+      return { name: fieldset.querySelector(`[data-architect-name="${key}"]`).value, type: fieldset.querySelector(`[data-architect-type="${key}"]`).value };
+    });
+    return { name: fieldset.querySelector(`[data-architect-category-name="${categoryIndex}"]`).value, channels };
+  }).filter((category) => category.channels.length);
+}
+function renderArchitectReport(report) {
+  const root = $('#architect-report'); root.replaceChildren(); root.hidden = false;
+  const heading = document.createElement('h2'); heading.textContent = 'Rapport de création'; root.append(heading);
+  const summary = document.createElement('p'); summary.className = 'muted'; summary.textContent = `${report.created?.length || 0} éléments créés · ${report.errors?.length || 0} erreurs · ${report.ignored?.length || 0} ignorés`; root.append(summary);
+  for (const [title, key] of [['Créés', 'created'], ['Erreurs', 'errors'], ['Ignorés', 'ignored']]) {
+    const items = report[key] || []; if (!items.length) continue;
+    const section = document.createElement('div'); section.className = 'architect-report-group';
+    const label = document.createElement('h3'); label.textContent = title; section.append(label);
+    const list = document.createElement('ul'); items.forEach((item) => { const line = document.createElement('li'); line.textContent = `${item.name}${item.reason ? ` · ${item.reason}` : ''}`; list.append(line); }); section.append(list); root.append(section);
+  }
+}
+$('#architect-generate')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget; button.disabled = true; button.textContent = 'Génération…';
+  try { const data = await api(`/api/guild/${activeGuild.id}/architect/generate`, { method: 'POST', body: JSON.stringify({ brief: $('#architect-brief').value }) }); renderArchitectPlan(data); }
+  catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; button.textContent = 'Générer des propositions'; }
+});
+$('#architect-create')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget; const categories = readArchitectSelection();
+  if (!categories.length) { notice('Sélectionne au moins un salon.', true); return; }
+  button.disabled = true; button.textContent = 'Création…';
+  try { renderArchitectReport(await api(`/api/guild/${activeGuild.id}/architect/create`, { method: 'POST', body: JSON.stringify({ categories }) })); }
+  catch (error) { notice(error.message, true); }
+  finally { button.disabled = false; button.textContent = 'Créer les salons sélectionnés'; }
+});
 function listSkeleton(count=3){return `<div class="skeleton-list" role="status" aria-label="Chargement">${Array.from({length:count},()=>'<div class="skeleton-row"><i></i><span><b></b><small></small></span></div>').join('')}</div>`;}
 function ensureDashboardExtras() {
   const grid = $('.stat-grid');
@@ -85,7 +155,7 @@ function ensureDashboardExtras() {
 function showView(name,selectedButton=null) {
   let firstMatch=true;$$('.nav-item').forEach((b)=>{const selected=selectedButton?b===selectedButton:b.dataset.view===name&&firstMatch;if(!selectedButton&&b.dataset.view===name)firstMatch=false;b.classList.toggle('active',selected);b.setAttribute('aria-current',selected?'page':'false');});
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
-  $('#crumb').textContent = ({ overview: 'Vue generale', settings: 'Configuration', partnerships: 'Partenariats', tickets: 'Tickets', community: 'Outils', commands: 'Commandes & modules' })[name] || name;
+  $('#crumb').textContent = ({ overview: 'Vue generale', settings: 'Configuration', partnerships: 'Partenariats', tickets: 'Tickets', community: 'Outils', commands: 'Commandes & modules', architect: 'Architecte de serveur' })[name] || name;
   if (name === 'partnerships') loadPartnerships();
   if (name === 'members') loadMembers();
   if (name === 'channels') loadManagedChannels();
@@ -93,6 +163,7 @@ function showView(name,selectedButton=null) {
   if (name === 'community') loadCommunityWorkspace();
   if (name === 'suggestions') loadSuggestions();
   if (name === 'commands') loadCommandCatalog();
+  if (name === 'architect') loadArchitectWorkspace();
   if (name === 'overview' && activeGuild?.botPresent) loadStats();
 }
 async function boot() {

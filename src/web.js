@@ -9,6 +9,7 @@ const FileSessionStore = require('./session-store');
 const store = require('./store');
 const { getCommandCatalog } = require('./command-catalog');
 const { canManageGuild, hasPermission } = require('./permissions');
+const { generatePlan, validateBrief, validateSelection } = require('./server-architect');
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -167,6 +168,69 @@ app.get('/api/guild/:guildId/command-catalog', requireLogin, requireGuild, (req,
   const executable = commands.filter(item => ['prefix','slash','social'].includes(item.type));
   const categories = Object.fromEntries([...new Set(commands.map(item => item.category))].map(category => [category, commands.filter(item => item.category === category).length]));
   res.json({ commands, total: commands.length, executable: executable.length, categories });
+});
+
+const architectLimiter = rateLimit({ windowMs: 60_000, limit: 6, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop de demandes Architecte en peu de temps. Réessaie dans une minute.' } });
+app.get('/api/guild/:guildId/architect/status', requireLogin, requireGuild, (_req, res) => {
+  res.json({ aiEnabled: Boolean(String(process.env.GEMINI_API_KEY || '').trim()), localFallback: true });
+});
+app.post('/api/guild/:guildId/architect/generate', requireLogin, requireGuild, architectLimiter, async (req, res) => {
+  try {
+    const brief = validateBrief(req.body?.brief);
+    res.json(await generatePlan(brief));
+  } catch (error) {
+    const status = error instanceof TypeError ? 400 : 502;
+    res.status(status).json({ error: status === 400 ? error.message : 'Impossible de générer le plan pour le moment.' });
+  }
+});
+app.post('/api/guild/:guildId/architect/create', requireLogin, requireGuildPermission(PermissionFlagsBits.ManageChannels), architectLimiter, async (req, res) => {
+  let categories;
+  try { categories = validateSelection(req.body); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+
+  let guild;
+  try {
+    guild = await req.app.locals.discord.guilds.fetch(req.params.guildId);
+    const botMember = guild.members.me || await guild.members.fetchMe();
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      return res.status(403).json({ error: 'Le bot doit avoir la permission Gérer les salons sur ce serveur.' });
+    }
+  } catch {
+    return res.status(409).json({ error: 'Le bot doit être présent sur ce serveur et pouvoir vérifier ses permissions.' });
+  }
+
+  const report = { created: [], errors: [], ignored: [] };
+  for (const categoryPlan of categories) {
+    let category;
+    try {
+      category = await guild.channels.create({
+        name: categoryPlan.name,
+        type: ChannelType.GuildCategory,
+        reason: `Architecte Ang3l Manager · demande de ${req.session.user.username}`.slice(0, 512),
+      });
+      report.created.push({ kind: 'category', name: category.name });
+      recordActivity(req, 'Catégorie créée par Architecte', category.name);
+    } catch (error) {
+      report.errors.push({ kind: 'category', name: categoryPlan.name, reason: String(error.message || 'Erreur Discord').slice(0, 140) });
+      categoryPlan.channels.forEach((channel) => report.ignored.push({ kind: channel.type, name: channel.name, reason: 'Catégorie non créée.' }));
+      continue;
+    }
+    for (const item of categoryPlan.channels) {
+      try {
+        const channel = await guild.channels.create({
+          name: item.name,
+          type: item.type === 'voice' ? ChannelType.GuildVoice : ChannelType.GuildText,
+          parent: category.id,
+          reason: `Architecte Ang3l Manager · demande de ${req.session.user.username}`.slice(0, 512),
+        });
+        report.created.push({ kind: item.type, name: `${category.name}/${channel.name}` });
+        recordActivity(req, item.type === 'voice' ? 'Salon vocal créé par Architecte' : 'Salon texte créé par Architecte', `${category.name}/${channel.name}`);
+      } catch (error) {
+        report.errors.push({ kind: item.type, name: `${category.name}/${item.name}`, reason: String(error.message || 'Erreur Discord').slice(0, 140) });
+      }
+    }
+  }
+  res.status(report.errors.length ? 207 : 201).json(report);
 });
 
 app.get('/api/guild/:guildId/channels', requireLogin, requireGuild, async (req, res) => {

@@ -2,7 +2,8 @@ const path = require('node:path');
 require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
 const portValue = process.env.PORT || '3000';
-const baseUrl = process.env.BASE_URL || `http://localhost:${portValue}`;
+const koyebBaseUrl = process.env.KOYEB_PUBLIC_DOMAIN ? `https://${process.env.KOYEB_PUBLIC_DOMAIN}` : null;
+const baseUrl = process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || koyebBaseUrl || `http://localhost:${portValue}`;
 const discordRedirectUri = process.env.DISCORD_REDIRECT_URI || `${baseUrl.replace(/\/$/, '')}/auth/discord/callback`;
 const config = {
   discordToken: process.env.DISCORD_TOKEN,
